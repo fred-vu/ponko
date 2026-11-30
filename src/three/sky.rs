@@ -118,6 +118,32 @@ pub struct Sky {
     /// How tight that glow is around the sun, 0 (all around) to just
     /// under 1 (a small bright halo). Default 0.7.
     pub fog_sun_focus: f32,
+    /// The height fog's color looking toward the sun, as a tint over it
+    /// (the fog color, or the sky's color behind it with an atmosphere):
+    /// warm the ground mist toward the sun and cool it away from it with
+    /// [`fog_away_tint`](Self::fog_away_tint), as haze looks at sunrise and
+    /// sunset. Between the two, the tint blends linearly by the cosine of
+    /// the angle between the view and the sun (`0.5 + 0.5 * cos`): all this
+    /// one looking straight at the sun, all the away tint straight away
+    /// from it. Only the height fog ([`fog_density`](Self::fog_density))
+    /// takes it; the distance fog ([`fog_start`](Self::fog_start) to
+    /// [`fog_end`](Self::fog_end)) keeps the plain color, and lies in front
+    /// of the mist. [`Color::WHITE`] (the default, for both) changes
+    /// nothing; alpha is ignored. It colors the fog itself, under its
+    /// [`fog_sun_glow`](Self::fog_sun_glow).
+    /// ```
+    /// use ponko::prelude::*;
+    /// let mut sky = ponko::render::Sky::default();
+    /// assert_eq!(sky.fog_sun_tint, Color::WHITE);
+    /// sky.fog_density = 0.01;
+    /// sky.fog_sun_tint = Color::rgb(1.0, 0.8, 0.6); // warm toward the sun
+    /// sky.fog_away_tint = Color::rgb(0.75, 0.85, 1.0); // cool away from it
+    /// ```
+    pub fog_sun_tint: Color,
+    /// The height fog's tint looking away from the sun (see
+    /// [`fog_sun_tint`](Self::fog_sun_tint)). Default [`Color::WHITE`]:
+    /// unchanged.
+    pub fog_away_tint: Color,
     /// Light shafts: how much shadows cut the fog's sun glow, from 0 (the
     /// default, off) to 1. Where the fog is in a tree's or a house's
     /// shadow it stops glowing, so beams of sunlight show between them.
@@ -231,6 +257,8 @@ impl Default for Sky {
             fog_end: 0.0,
             fog_sun_glow: 0.0,
             fog_sun_focus: 0.7,
+            fog_sun_tint: Color::WHITE,
+            fog_away_tint: Color::WHITE,
             light_shafts: 0.0,
             shader: None,
             shader_params: [Vec4::ZERO; 4],
