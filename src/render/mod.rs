@@ -404,6 +404,10 @@ pub(crate) struct RenderDetail {
     pub gpu_latest: Option<(f32, u64)>,
     /// Why the latest frame has no usable GPU time, if it has none.
     pub gpu_untimed: Option<crate::perf::GpuUntimed>,
+    /// Shadow maps the frame drew: sun cascades and point and spot light
+    /// views whose maps couldn't be kept from an earlier frame. A still
+    /// scene draws none.
+    pub shadow_views_drawn: u32,
 }
 
 /// What happened when we tried to draw a frame.
@@ -472,6 +476,8 @@ mod far_terrain_render_test;
 mod first_frame_render_test;
 #[cfg(all(test, feature = "window", feature = "3d"))]
 mod fog_limit_render_test;
+#[cfg(all(test, feature = "window", feature = "3d"))]
+mod mip_refresh_render_test;
 #[cfg(all(test, feature = "window", feature = "3d"))]
 mod frame_bench;
 #[cfg(all(test, feature = "window", feature = "3d"))]

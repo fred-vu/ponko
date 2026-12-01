@@ -1634,13 +1634,24 @@ impl Renderer3D {
         if !self.resources.material_ids.contains(id) {
             return false;
         }
-        self.shadow_cache.invalidate();
         // Batches are drawn in order of their materials' pipelines.
         self.batching.order_stale = true;
+        let slot = id & INDEX_MASK;
+        let casts = |m: &resources::GpuMaterial| (m.transparent, m.refracts);
+        let before = self.resources.materials.get(slot as usize).map(casts);
         let shaders = self.shaders.sets.len() as u32;
         let changed = self
             .resources
             .update_material(device, queue, id, desc, textures, shaders);
+        if before == self.resources.materials.get(slot as usize).map(casts) {
+            // Only the shadow views drawn with it read what changed (a
+            // material updated every frame, such as a sky's, no longer
+            // makes every cached shadow map be drawn again).
+            self.shadow_cache.material_changed(slot);
+        } else {
+            // It starts or stops casting: which models cast changes.
+            self.shadow_cache.invalidate();
+        }
         self.assign_stencil(id & INDEX_MASK, desc);
         changed
     }
@@ -1901,6 +1912,12 @@ impl Renderer3D {
         role: PipelineRole,
     ) -> Option<&wgpu::RenderPipeline> {
         self.shaders.sets[id as usize].lookup(variant, false).role(role)
+    }
+
+    /// The shadow views the last prepared frame draws (see
+    /// `RenderDetail::shadow_views_drawn`).
+    pub fn shadow_views_drawn(&self) -> u32 {
+        self.lists.redrawn.count_ones()
     }
 
     /// How many pipeline variants frames built while drawing since the last
