@@ -388,7 +388,7 @@ fn warmed_pipelines_build_nothing_while_drawing_a_crossfade() {
         return;
     };
     two_level_scene(&mut rig);
-    rig.renderer.warm_pipelines();
+    rig.renderer.warm_pipelines(&rig.device);
     let late = rig
         .renderer
         .create_shader(&rig.device, "late", "fn surface(s: Surface) -> Surface { return s; }")
@@ -398,6 +398,59 @@ fn warmed_pipelines_build_nothing_while_drawing_a_crossfade() {
     let faded = count(&rig.draw());
     assert_eq!(rig.renderer.take_pipelines_built(), 0);
     assert!(faded.red > 0 && faded.blue > 0, "still a crossfade: {faded:?}");
+}
+
+/// What a cold run built while drawing is recorded, and replaying the
+/// record on a fresh renderer builds exactly that before the first frame;
+/// warming by deadline reports its progress and finishes on a later call.
+#[test]
+fn a_recorded_manifest_warms_what_the_frames_needed() {
+    let Some(mut rig) = Rig::new(true) else {
+        return;
+    };
+    two_level_scene(&mut rig);
+    assert!(
+        rig.renderer.pipeline_variants().is_empty(),
+        "only plain variants before drawing"
+    );
+    camera_at(&mut rig.ctx, distance_for(0.475));
+    rig.draw();
+    let recorded = rig.renderer.pipeline_variants();
+    assert!(!recorded.is_empty(), "the crossfade's variants are recorded");
+    let (_, ms) = rig.renderer.take_pipelines_created();
+    assert!(ms > 0.0, "and their build time counted for the frame");
+
+    let Some(mut rig) = Rig::new(true) else {
+        return;
+    };
+    two_level_scene(&mut rig);
+    let (built, total) = rig.renderer.warm_pipelines_listed(&recorded, None);
+    assert_eq!((built, total), (recorded.len(), recorded.len()));
+    camera_at(&mut rig.ctx, distance_for(0.475));
+    let faded = count(&rig.draw());
+    assert_eq!(
+        rig.renderer.take_pipelines_built(),
+        0,
+        "nothing left to build while drawing"
+    );
+    assert!(faded.red > 0 && faded.blue > 0, "still a crossfade: {faded:?}");
+    assert_eq!(rig.renderer.pipeline_variants(), recorded, "and nothing more was built");
+
+    // A deadline already past builds nothing; no deadline finishes.
+    let Some(mut rig) = Rig::new(true) else {
+        return;
+    };
+    two_level_scene(&mut rig);
+    let (built, total) = rig
+        .renderer
+        .warm_pipelines_until(&rig.device, Some(crate::perf::Instant::now()));
+    assert!(built < total, "{built} of {total}");
+    let (built, total) = rig.renderer.warm_pipelines_until(&rig.device, None);
+    assert_eq!(built, total);
+    assert!(
+        rig.renderer.pipeline_variants().is_empty(),
+        "warming builds variants, but only drawing records them"
+    );
 }
 
 #[test]

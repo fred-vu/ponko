@@ -348,6 +348,59 @@ fn outlined_cube(samples: u32, outline: Option<Stencil>) -> Option<([u8; 3], [u8
     ))
 }
 
+/// A stencil material's own pipelines are built when a frame first draws
+/// it, unless warming built them first: then drawing builds none.
+#[test]
+fn warmed_stencil_materials_build_nothing_while_drawing() {
+    for warm in [false, true] {
+        let Some(mut rig) = Rig::new(1) else {
+            return;
+        };
+        let body = rig.cube(glowing(Color::rgb(0.0, 0.0, 1.0)).with_stencil(Stencil::mark(1)));
+        rig.spawn(body, Vec3::ZERO, Vec3::splat(2.0));
+        if warm {
+            let (built, total) = rig.renderer.warm_pipelines_until(&rig.device, None);
+            assert_eq!(built, total, "everything is built, the stencil's too");
+        }
+        let _ = rig.renderer.take_pipelines_created();
+        let pixels = rig.draw();
+        let (created, _) = rig.renderer.take_pipelines_created();
+        if warm {
+            assert_eq!(created, 0, "warmed: the frame builds nothing");
+        } else {
+            assert!(created > 0, "cold: the frame builds the stencil's pipelines");
+        }
+        assert!(rig.at(&pixels, Vec3::ZERO)[2] > 40, "the cube draws");
+    }
+}
+
+/// A second material drawing like a first one (same shader, sides and
+/// stencil state; another color) shares its stencil pipelines: making and
+/// drawing it builds nothing.
+#[test]
+fn a_material_like_a_drawn_stencil_material_builds_nothing() {
+    let Some(mut rig) = Rig::new(1) else {
+        return;
+    };
+    let first = rig.cube(glowing(Color::rgb(0.0, 0.0, 1.0)).with_stencil(Stencil::mark(1)));
+    rig.spawn(first, Vec3::ZERO, Vec3::splat(2.0));
+    rig.draw();
+    let _ = rig.renderer.take_pipelines_created();
+    let second = rig.cube(glowing(Color::rgb(0.0, 1.0, 0.0)).with_stencil(Stencil::mark(1)));
+    rig.spawn(second, vec3(3.0, 0.0, 0.0), Vec3::splat(1.0));
+    rig.draw();
+    let (created, _) = rig.renderer.take_pipelines_created();
+    assert_eq!(created, 0, "the second material shares the first one's pipelines");
+    // Negative control: another stencil state builds its own.
+    let third = rig.cube(glowing(Color::rgb(1.0, 0.0, 0.0)).with_stencil(Stencil::once(2)));
+    rig.spawn(third, vec3(-3.0, 0.0, 0.0), Vec3::splat(1.0));
+    rig.draw();
+    assert!(
+        rig.renderer.take_pipelines_created().0 > 0,
+        "a different stencil state builds"
+    );
+}
+
 #[test]
 fn a_stencil_outline_shows_only_around_the_marked_object() {
     for samples in [1, 4] {
