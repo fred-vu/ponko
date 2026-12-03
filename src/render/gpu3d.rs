@@ -469,6 +469,11 @@ pub(crate) struct Renderer3D {
     /// main frame does for every view (skinning, compute passes, shadow
     /// maps, target cameras, probes) are skipped.
     extra: bool,
+    /// The platform upscaler (`Upscaler::MetalFxSpatial`, see
+    /// `metalfx.rs`): the main frame's only, made when first on.
+    platform_upscale: crate::render::metalfx::PlatformUpscale,
+    /// Whether it scales this frame (instead of the post chain's stretch).
+    platform_upscale_on: bool,
     /// The frame's small buffer writes, gathered and uploaded by `prepare`
     /// (see `traffic::WriteBatch`); `draw` records their copies into place
     /// first (or the next `prepare` does, if the frame wasn't drawn).
@@ -1121,6 +1126,8 @@ impl Renderer3D {
             extra_views: Vec::new(),
             view_model: None,
             extra: false,
+            platform_upscale: Default::default(),
+            platform_upscale_on: false,
             writes: Default::default(),
             parts: Default::default(),
             unresolved: Default::default(),
@@ -1684,6 +1691,7 @@ impl Renderer3D {
     pub(crate) fn tally_memory(&self, t: &mut crate::render::memory::MemoryTally) {
         use crate::render::memory::MemoryClass as C;
         self.shadows.tally_memory(t);
+        self.platform_upscale.tally_memory(t);
         if let Some(gi) = &self.gi {
             gi.tally_memory(t);
         }
@@ -2196,6 +2204,13 @@ impl Renderer3D {
     #[cfg(test)]
     pub(super) fn scales_output(&self) -> bool {
         self.targets.as_ref().is_some_and(|t| t.post.scales_output())
+    }
+
+    /// Whether the platform upscaler (`Upscaler::MetalFxSpatial`) scales
+    /// this frame (test hook).
+    #[cfg(test)]
+    pub(crate) fn upscales_on_the_platform(&self) -> bool {
+        self.platform_upscale_on
     }
 
     /// Whether the temporal upscaler scales this frame, with its histories

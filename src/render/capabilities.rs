@@ -273,11 +273,14 @@ pub enum GpuFeature {
     Decals,
     /// The game's multisampling count for the 3D frame.
     Multisampling,
+    /// Apple's MetalFX spatial scaler (`Upscaler::MetalFxSpatial`): macOS,
+    /// on a GPU MetalFX supports.
+    MetalFxSpatialUpscaling,
 }
 
 impl GpuFeature {
     /// Every feature, in declaration order (the report's order).
-    pub const ALL: [GpuFeature; 13] = [
+    pub const ALL: [GpuFeature; 14] = [
         GpuFeature::Timestamps,
         GpuFeature::Compute,
         GpuFeature::StorageBuffers,
@@ -291,6 +294,7 @@ impl GpuFeature {
         GpuFeature::GlobalIllumination,
         GpuFeature::Decals,
         GpuFeature::Multisampling,
+        GpuFeature::MetalFxSpatialUpscaling,
     ];
 
     /// Whether the feature belongs to the 3D renderer (the `3d` Cargo feature).
@@ -303,6 +307,20 @@ impl GpuFeature {
     #[must_use]
     pub fn is_3d(self) -> bool {
         !matches!(self, GpuFeature::Timestamps | GpuFeature::Compute)
+    }
+
+    /// Whether the feature is one platform's own (MetalFX on macOS): only a
+    /// real device can be asked, so a [`GpuTier`]'s report lists it
+    /// unavailable and [`GpuTier::unavailable_features`] leaves it out.
+    ///
+    /// ```
+    /// use ponko::render::{GpuFeature, GpuTier};
+    /// assert!(GpuFeature::MetalFxSpatialUpscaling.is_platform());
+    /// assert!(!GpuTier::Desktop.unavailable_features().contains(&GpuFeature::MetalFxSpatialUpscaling));
+    /// ```
+    #[must_use]
+    pub fn is_platform(self) -> bool {
+        matches!(self, GpuFeature::MetalFxSpatialUpscaling)
     }
 }
 
@@ -505,7 +523,7 @@ impl GpuTier {
         self.report()
             .features
             .iter()
-            .filter(|f| !f.available)
+            .filter(|f| !f.available && !f.feature.is_platform())
             .map(|f| f.feature)
             .collect()
     }
@@ -758,6 +776,16 @@ pub(crate) fn report(
                         ),
                     ),
                     GpuFeature::Multisampling => multisampling(msaa.0, msaa.1),
+                    // A real device's report asks MetalFX (`of_device`).
+                    GpuFeature::MetalFxSpatialUpscaling => (
+                        false,
+                        METALFX_FALLBACK.into(),
+                        if cfg!(target_os = "macos") {
+                            "only a real Metal device can be asked".into()
+                        } else {
+                            "MetalFX exists only on macOS".into()
+                        },
+                    ),
                 }
             };
             GpuFeatureStatus {
@@ -872,13 +900,35 @@ impl GpuAdapter {
 /// `msaa`: the 3D frame's samples the game asked for, and the ones used.
 #[cfg(feature = "window")]
 pub(crate) fn of_device(info: &wgpu::AdapterInfo, device: &wgpu::Device, msaa: (u32, u32)) -> GpuCapabilities {
-    report(
+    #[cfg_attr(not(feature = "3d"), allow(unused_mut))]
+    let mut caps = report(
         GpuAdapter::of(info),
         GpuLimits::of(device),
         device.features().contains(wgpu::Features::TIMESTAMP_QUERY),
         msaa,
         cfg!(feature = "3d"),
-    )
+    );
+    #[cfg(feature = "3d")]
+    caps.set_available(
+        GpuFeature::MetalFxSpatialUpscaling,
+        crate::render::metalfx::spatial_support(device),
+    );
+    caps
+}
+
+/// What the renderer does where MetalFX can't scale the frame.
+const METALFX_FALLBACK: &str = "the frame is stretched as with Upscaler::Bilinear";
+
+impl GpuCapabilities {
+    /// Marks `feature` available (`Ok`) or not, with the reason.
+    #[cfg(all(feature = "window", feature = "3d"))]
+    fn set_available(&mut self, feature: GpuFeature, support: Result<(), &'static str>) {
+        if let Some(status) = self.features.iter_mut().find(|f| f.feature == feature) {
+            status.available = support.is_ok();
+            status.fallback = support.is_err().then(|| METALFX_FALLBACK.into());
+            status.reason = support.err().map(Into::into);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -961,7 +1011,7 @@ mod tests {
     #[test]
     fn default_texture_slots_leave_out_decals_and_gi_only() {
         let r = caps(webgpu(16), true);
-        for f in GpuFeature::ALL {
+        for f in GpuFeature::ALL.into_iter().filter(|f| !f.is_platform()) {
             let expected = !matches!(f, GpuFeature::Decals | GpuFeature::GlobalIllumination);
             assert_eq!(r.available(f), expected, "{f:?}");
         }
@@ -1102,10 +1152,14 @@ mod tests {
         let expect = |documented: &[F]| -> Vec<F> {
             GpuFeature::ALL
                 .into_iter()
+                .filter(|f| !f.is_platform())
                 .filter(|f| documented.contains(f) || (f.is_3d() && !cfg!(feature = "3d")))
                 .collect()
         };
-        let all_but_msaa: Vec<F> = GpuFeature::ALL.into_iter().filter(|f| *f != F::Multisampling).collect();
+        let all_but_msaa: Vec<F> = GpuFeature::ALL
+            .into_iter()
+            .filter(|f| *f != F::Multisampling && !f.is_platform())
+            .collect();
         assert_eq!(GpuTier::WebGl2.unavailable_features(), expect(&all_but_msaa));
         assert_eq!(
             GpuTier::Baseline.unavailable_features(),
@@ -1251,7 +1305,7 @@ mod tests {
         for (label, value) in limits {
             table += &format!("| {label} | {} | {} |\n", value(&webgpu.limits), value(&webgl2.limits));
         }
-        for feature in GpuFeature::ALL {
+        for feature in GpuFeature::ALL.into_iter().filter(|f| !f.is_platform()) {
             table += &format!(
                 "| `{}` | {} | {} |\n",
                 name(feature),
