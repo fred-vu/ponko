@@ -565,7 +565,7 @@ mod render_tests {
         if rig.device.limits().max_storage_buffers_per_shader_stage == 0 {
             return;
         }
-        rig.renderer.solid_prepass = false;
+        rig.renderer.solid_prepass_auto = false;
         rig.ctx.scene3d.post.ambient_occlusion.enabled = true;
         rig.ctx.scene3d.camera.occlusion_culling = true;
         for _ in 0..3 {
@@ -586,7 +586,7 @@ mod render_tests {
         if rig.device.limits().max_storage_buffers_per_shader_stage == 0 {
             return;
         }
-        rig.renderer.solid_prepass = false;
+        rig.renderer.solid_prepass_auto = false;
         rig.ctx.scene3d.post.ambient_occlusion.enabled = true;
         rig.ctx.scene3d.camera.occlusion_culling = false;
         for _ in 0..3 {

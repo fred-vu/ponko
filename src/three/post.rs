@@ -123,6 +123,32 @@ pub(crate) const MIN_RENDER_SCALE: f32 = 0.25;
 /// Largest [`Post::render_scale`]: [`Post::MAX_RENDER_SCALE`].
 pub(crate) const MAX_RENDER_SCALE: f32 = 2.0;
 
+/// Which opaque surfaces the depth prepass lays down before the lit opaque
+/// pass ([`Post::depth_prepass`]). Effects that read the complete depth
+/// before the opaque pass (ambient occlusion in the lighting, screen-space
+/// reflections, motion vectors) still put every solid surface into it.
+/// ```
+/// use ponko::render::DepthPrepass;
+/// assert_eq!(DepthPrepass::default(), DepthPrepass::Auto);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum DepthPrepass {
+    /// What suits the GPU: every solid surface where the GPU draws
+    /// immediately (each hidden solid fragment is then rejected before it
+    /// is lit), only cut-out surfaces on GPUs that draw in tiles (Apple's),
+    /// which drop hidden solid fragments themselves.
+    #[default]
+    Auto,
+    /// Only cut-out surfaces, on every GPU: solid surfaces write their own
+    /// depth while they are lit, drawn near to far. This is URP's forward
+    /// renderer without depth priming: cheaper where the prepass costs
+    /// more than the hidden fragments it saves.
+    Cutouts,
+    /// Every opaque surface, on every GPU (URP's depth priming "Forced").
+    All,
+}
+
 /// Ground-truth ambient occlusion. Radius is in world units; quality controls
 /// angular slices and horizon steps. Disabled by default to preserve scenes.
 /// ```
@@ -567,6 +593,9 @@ pub struct Post {
     /// read the same pass before the opaque lighting); ambient occlusion
     /// then stays in the lighting.
     pub ao_after_opaque: bool,
+    /// Which opaque surfaces the depth prepass draws before the lit opaque
+    /// pass (see [`DepthPrepass`]). Default [`DepthPrepass::Auto`].
+    pub depth_prepass: DepthPrepass,
     /// Contact shadows: how far, in world units, each pixel looks toward
     /// the sun across the depth buffer for something close that blocks
     /// it. They catch the small shadows the shadow map is too coarse for:
@@ -785,6 +814,7 @@ impl Default for Post {
             ao_half_resolution: false,
             ao_temporal: false,
             ao_after_opaque: false,
+            depth_prepass: DepthPrepass::Auto,
             contact_shadows: 0.0,
             ssr: 0.0,
             ssr_max_distance: 30.0,
@@ -1009,6 +1039,7 @@ impl Post {
             ao_half_resolution: pick(t, a.ao_half_resolution, b.ao_half_resolution),
             ao_temporal: pick(t, a.ao_temporal, b.ao_temporal),
             ao_after_opaque: pick(t, a.ao_after_opaque, b.ao_after_opaque),
+            depth_prepass: pick(t, a.depth_prepass, b.depth_prepass),
             contact_shadows: f(a.contact_shadows, b.contact_shadows),
             ssr: f(a.ssr, b.ssr),
             ssr_max_distance: f(a.ssr_max_distance, b.ssr_max_distance),

@@ -21,6 +21,7 @@ Post.motion_blur            -                       # not bound yet: C pictures 
 Post.film_grain             -                       # not bound yet: C pictures have no film grain
 Post.film_grain_response    -                       # not bound yet: as film_grain
 Post.ao_after_opaque        -                       # not bound yet: C pictures apply AO in the lighting (the default)
+Post.depth_prepass          -                       # not bound yet: C pictures take DepthPrepass::Auto (the default)
 
 struct AmbientOcclusion AmbientOcclusion src/three/post.rs PonkoPost
 AmbientOcclusion.enabled    ao_enabled              # prefixed in the flat C struct

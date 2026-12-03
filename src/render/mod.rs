@@ -686,7 +686,7 @@ mod ray_query_prototype_render_test;
 mod ray_tracing_probe_render_test;
 
 #[cfg(feature = "3d")]
-pub use crate::three::Upscaler;
+pub use crate::three::{DepthPrepass, Upscaler};
 #[cfg(all(feature = "3d", feature = "window", not(target_arch = "wasm32")))]
 pub use crate::three::bake_lighting_gpu;
 // Layers over a material's surface (glTF's material extensions).

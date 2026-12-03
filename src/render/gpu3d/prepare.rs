@@ -501,6 +501,11 @@ impl Renderer3D {
         if self.screen.ssr_on && self.screen.ssr.is_none() {
             self.screen.ssr = Some(crate::render::ssr::Ssr::new(device, self.samples));
         }
+        self.solid_prepass = match post.depth_prepass {
+            crate::three::DepthPrepass::Auto => self.solid_prepass_auto,
+            crate::three::DepthPrepass::Cutouts => false,
+            crate::three::DepthPrepass::All => true,
+        };
         // After the opaque pass only when nothing else needs the pass before
         // it: contact shadows (they block only the sun, in the lighting) and
         // reflections share it.

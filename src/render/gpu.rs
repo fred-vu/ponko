@@ -1432,8 +1432,7 @@ impl Renderer {
             white,
             &white_array,
             self.msaa,
-            // TEMP-PERF knob (measurement only, never commit)
-            !self.tiled && std::env::var("PONKO_TEMP_SOLID_PREPASS").as_deref() != Ok("0"),
+            !self.tiled,
         ));
         // No view formats (WebGL2): sprite textures can't be read through a linear view.
         if self.image_view_formats.is_empty() {

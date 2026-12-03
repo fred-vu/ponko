@@ -289,8 +289,11 @@ pub(crate) struct Renderer3D {
     /// Whether solid surfaces go through the depth prepass too. GPUs that
     /// draw in tiles (Apple's) drop hidden solid fragments themselves, so
     /// there they skip it and write their depth while lit; only cut-out
-    /// ones, which those GPUs can't drop early, are laid down first.
+    /// ones, which those GPUs can't drop early, are laid down first. Set
+    /// each frame from `Post::depth_prepass`.
     solid_prepass: bool,
+    /// `solid_prepass` for `DepthPrepass::Auto`: what suits this GPU.
+    solid_prepass_auto: bool,
     /// Whether shaders read the scene depth as a float texture (the GL
     /// backend: see [`shaders::reads_depth_as_float`]).
     float_depth: bool,
@@ -1092,6 +1095,7 @@ impl Renderer3D {
             sky_layout,
             samples,
             solid_prepass,
+            solid_prepass_auto: solid_prepass,
             float_depth,
             depth_copy: float_depth.then(|| depth_copy::DepthCopy::new(device, samples)),
             stencil: Default::default(),

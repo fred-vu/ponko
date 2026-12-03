@@ -667,6 +667,7 @@ binding arrives:
 | `Lighting::shadow_splits` | [3D](3d.md#light-and-shadows) | Not bound yet: C and C++ cascades take the default spacing |
 | `Post::motion_blur`, `Post::film_grain`, `Post::film_grain_response` | [3D](3d.md#post-processing) | Not bound yet: C and C++ pictures have no motion blur or film grain (the default) |
 | `Post::ao_after_opaque` | [3D](3d.md#post-processing) | Not bound yet: C and C++ pictures apply ambient occlusion in the lighting (the default) |
+| `Post::depth_prepass`, `DepthPrepass` | [3D](3d.md#post-processing) | Not bound yet: C and C++ pictures take `DepthPrepass::Auto` (the default) |
 | `TargetCamera::cull_rect` | [3D](3d.md#what-a-target-camera-has-of-its-own) | Not bound yet: C and C++ target cameras cull with their whole view (the default) |
 | `Material::fog_limit` | [3D](3d.md#sky-and-fog) | Not bound yet: C and C++ materials take the fog in full (the default) |
 | `Icon::parts` | [3D](3d.md#item-icons) | Not bound yet: C and C++ icons draw one mesh with its part materials |
