@@ -1820,6 +1820,7 @@ impl SceneBench {
                 "ambient_occlusion": p.ambient_occlusion.enabled,
                 "ao_half_resolution": p.ao_half_resolution,
                 "ao_temporal": p.ao_temporal,
+                "ao_after_opaque": p.ao_after_opaque,
                 "ao_slices": p.ambient_occlusion.slices,
                 "ao_steps": p.ambient_occlusion.steps,
                 "ssr": p.ssr,

@@ -44,6 +44,11 @@ pub(super) struct ScreenSpace {
     /// whether this frame has them.
     pub(super) ao: Option<Ao>,
     pub(super) ao_enabled: bool,
+    /// Whether this frame's ambient occlusion is traced after the opaque
+    /// pass and multiplied over it (`Post::ao_after_opaque`), instead of
+    /// before it, in its lighting. Only with `ao_enabled`, without contact
+    /// shadows or reflections.
+    pub(super) ao_after: bool,
     /// Screen-space reflections: the passes (made when first used), and
     /// whether this frame has them.
     pub(super) ssr: Option<Ssr>,
@@ -98,6 +103,7 @@ impl ScreenSpace {
             motion_always: false,
             ao: None,
             ao_enabled: false,
+            ao_after: false,
             ssr: None,
             ssr_on: false,
             ssr_thin: false,

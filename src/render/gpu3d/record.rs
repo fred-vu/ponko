@@ -399,9 +399,13 @@ impl Renderer3D {
 
     /// Whether solid surfaces go through the depth prepass too: on GPUs
     /// that need it, and for the passes that read the complete depth
-    /// before the opaque pass (GTAO, screen-space reflections).
+    /// before the opaque pass (GTAO unless it runs after the opaque pass,
+    /// screen-space reflections, motion vectors).
     pub(super) fn full_prepass(&self) -> bool {
-        self.solid_prepass || self.screen.ao_enabled || self.screen.ssr_on || self.screen.velocity_on
+        self.solid_prepass
+            || (self.screen.ao_enabled && !self.screen.ao_after)
+            || self.screen.ssr_on
+            || self.screen.velocity_on
     }
 
     /// Draws the frame's passes (see the module docs) and leaves the tone
@@ -945,6 +949,32 @@ impl Renderer3D {
                 }
             }
             Part::Opaque => {
+                // Ambient occlusion after the opaque surfaces: the pass
+                // stops after them and the sky, keeping its color and
+                // depth; the occlusion is traced and multiplied over them,
+                // then a second pass draws the rest (see `passes`).
+                let ao_after = self.screen.ao_enabled && self.screen.ao_after && targets.ao.is_some();
+                // Later passes read the depth (the motion pass, scene compute
+                // passes, screen effects and depth of field too); without a
+                // solid prepass, it's only complete after this part.
+                let keep_depth = split
+                    // Solid stencil materials write theirs here.
+                    || self.stencil.any()
+                    || self.screen.taa_on
+                    || !self.effects.frame.is_empty()
+                    || !self.effects.target_frame.is_empty()
+                    || !self.lists.scene_computes.is_empty()
+                    || self.post.reads_scene_depth()
+                    || !self.full_prepass()
+                    // The occlusion grid is reduced from it below.
+                    || (!self.solid_prepass && self.occlusion.recording());
+                let store = |keep: bool| {
+                    if keep {
+                        wgpu::StoreOp::Store
+                    } else {
+                        wgpu::StoreOp::Discard
+                    }
+                };
                 {
                     passes::mark("color");
                     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -952,7 +982,7 @@ impl Renderer3D {
                         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                             view: self.frame_color(targets).0,
                             depth_slice: None,
-                            resolve_target: self.frame_color(targets).1,
+                            resolve_target: self.frame_color(targets).1.filter(|_| !ao_after),
                             ops: wgpu::Operations {
                                 // Alpha 0 marks the background for the post pass.
                                 load: wgpu::LoadOp::Clear(wgpu::Color { a: 0.0, ..clear }),
@@ -961,11 +991,7 @@ impl Renderer3D {
                                     passes::OPAQUE,
                                     "color",
                                     frame_checks::Kept::Color,
-                                    if split || self.samples <= 1 {
-                                        wgpu::StoreOp::Store
-                                    } else {
-                                        wgpu::StoreOp::Discard
-                                    },
+                                    store(split || self.samples <= 1 || ao_after),
                                 ),
                             },
                         })],
@@ -973,30 +999,12 @@ impl Renderer3D {
                             view: &targets.depth,
                             depth_ops: Some(wgpu::Operations {
                                 load: wgpu::LoadOp::Load,
-                                // Later passes read it (the motion pass,
-                                // scene compute passes, screen effects and
-                                // depth of field too); without a solid
-                                // prepass, it's only complete here.
+                                // With ambient occlusion after it, read next.
                                 store: checks.store(
                                     passes::OPAQUE,
                                     "color",
                                     frame_checks::Kept::Depth,
-                                    if split
-                                        // Solid stencil materials write theirs here.
-                                        || self.stencil.any()
-                                        || self.screen.taa_on
-                                        || !self.effects.frame.is_empty()
-                                        || !self.effects.target_frame.is_empty()
-                                        || !self.lists.scene_computes.is_empty()
-                                        || self.post.reads_scene_depth()
-                                        || !self.full_prepass()
-                                        // The occlusion grid is reduced from it below.
-                                        || (!self.solid_prepass && self.occlusion.recording())
-                                    {
-                                        wgpu::StoreOp::Store
-                                    } else {
-                                        wgpu::StoreOp::Discard
-                                    },
+                                    store(keep_depth || ao_after),
                                 ),
                             }),
                             stencil_ops: self.stencil_ops(Some(false)),
@@ -1005,7 +1013,12 @@ impl Renderer3D {
                         occlusion_query_set: None,
                         multiview_mask: None,
                     });
-                    let opaque_scene = targets.opaque_scene.as_ref().unwrap_or(&self.no_scene);
+                    // After the opaque pass, the occlusion isn't read here
+                    // (the stand-in reads as none).
+                    let opaque_scene = match &targets.opaque_scene {
+                        Some(scene) if !ao_after => scene,
+                        _ => &self.no_scene,
+                    };
                     pass.set_bind_group(0, &self.frame_bind_group, &[]);
                     pass.set_bind_group(2, opaque_scene, &[]);
                     self.draw_solid(&mut pass, Kind::Opaque);
@@ -1019,6 +1032,57 @@ impl Renderer3D {
                         }
                         pass.set_bind_group(2, opaque_scene, &[]);
                     }
+                    if !ao_after {
+                        if !split {
+                            self.draw_see_through(&mut pass, textures);
+                            self.draw_debug_lines(&mut pass);
+                        }
+                        // Last: the held items, over everything (see `view_model.rs`).
+                        self.draw_view_model(&mut pass, targets.size, true, !split);
+                    }
+                }
+                if ao_after {
+                    let ao = self.screen.ao.as_ref().unwrap();
+                    let ao_targets = targets.ao.as_ref().unwrap();
+                    ao.draw(encoder, ao_targets, time);
+                    passes::mark("ambient occlusion apply");
+                    let (color, resolve) = self.frame_color(targets);
+                    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("3d ambient occlusion apply"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: color,
+                            depth_slice: None,
+                            resolve_target: resolve,
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Load,
+                                store: checks.store(
+                                    passes::OPAQUE,
+                                    "ambient occlusion apply",
+                                    frame_checks::Kept::Color,
+                                    store(split || self.samples <= 1),
+                                ),
+                            },
+                        })],
+                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                            view: &targets.depth,
+                            depth_ops: Some(wgpu::Operations {
+                                load: wgpu::LoadOp::Load,
+                                store: checks.store(
+                                    passes::OPAQUE,
+                                    "ambient occlusion apply",
+                                    frame_checks::Kept::Depth,
+                                    store(keep_depth),
+                                ),
+                            }),
+                            stencil_ops: self.stencil_ops(Some(false)),
+                        }),
+                        timestamp_writes: time("ambient occlusion apply"),
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    });
+                    ao.apply(&mut pass, ao_targets);
+                    pass.set_bind_group(0, &self.frame_bind_group, &[]);
+                    pass.set_bind_group(2, &self.no_scene, &[]);
                     if !split {
                         self.draw_see_through(&mut pass, textures);
                         self.draw_debug_lines(&mut pass);

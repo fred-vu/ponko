@@ -33,6 +33,13 @@ pub(super) struct Ao {
     pub half: bool,
     pub temporal: bool,
     signature: Option<(bool, bool, [f32; 4])>,
+    /// The scene's samples per pixel.
+    samples: u32,
+    /// Reads the denoised occlusion where it is multiplied over the lit
+    /// opaque picture (`Post::ao_after_opaque`).
+    apply_layout: wgpu::BindGroupLayout,
+    /// That multiply, for the scene depth's format (made when first used).
+    apply: Option<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
 }
 pub(super) struct AoTargets {
     raw: wgpu::TextureView,
@@ -45,6 +52,8 @@ pub(super) struct AoTargets {
     pub temporal: bool,
     /// Whether `output` is the screen-space reflections' image.
     wide: bool,
+    /// `output` for the multiply after the opaque pass.
+    apply_group: wgpu::BindGroup,
 }
 impl AoTargets {
     /// The raw image and, with temporal accumulation, a history image: for
@@ -142,7 +151,14 @@ impl Ao {
                 contents: bytemuck::bytes_of(&Settings::zeroed()),
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST | crate::render::traffic::MIRRORED,
             });
+        let apply_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("GTAO apply"),
+            entries: &[texture(0, wgpu::TextureSampleType::Float { filterable: false }, false)],
+        });
         Self {
+            samples,
+            apply_layout,
+            apply: None,
             layout,
             raw_pipeline,
             blur_pipeline,
@@ -157,6 +173,83 @@ impl Ao {
             temporal: false,
             signature: None,
         }
+    }
+    /// Makes the multiply over the lit opaque picture for a scene depth
+    /// of `depth` format (see [`Ao::apply`]), unless it is made already.
+    pub fn use_apply(&mut self, device: &wgpu::Device, depth: wgpu::TextureFormat) {
+        if self.apply.as_ref().is_some_and(|(format, _)| *format == depth) {
+            return;
+        }
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("GTAO apply"),
+            source: wgpu::ShaderSource::Wgsl(APPLY_SHADER.into()),
+        });
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("GTAO apply"),
+            bind_group_layouts: &[Some(&self.apply_layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("GTAO apply"),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_apply"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_apply"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: crate::render::gpu3d::HDR_FORMAT,
+                    // color * visibility; the alpha (background mark) kept.
+                    blend: Some(wgpu::BlendState {
+                        color: wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::Zero,
+                            dst_factor: wgpu::BlendFactor::SrcAlpha,
+                            operation: wgpu::BlendOperation::Add,
+                        },
+                        alpha: wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::Zero,
+                            dst_factor: wgpu::BlendFactor::One,
+                            operation: wgpu::BlendOperation::Add,
+                        },
+                    }),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: Default::default(),
+            // The triangle lies at the cleared depth: it passes wherever a
+            // surface was drawn, and leaves the sky alone.
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: depth,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::NotEqual),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: wgpu::MultisampleState {
+                count: self.samples,
+                ..Default::default()
+            },
+            multiview_mask: None,
+            cache: None,
+        });
+        self.apply = Some((depth, pipeline));
+    }
+    /// Multiplies the lit opaque picture by the denoised occlusion, in
+    /// `pass` (the scene's color, on its depth). Needs [`Ao::use_apply`]
+    /// first; without it, draws nothing.
+    pub fn apply(&self, pass: &mut wgpu::RenderPass<'_>, targets: &AoTargets) {
+        let Some((_, pipeline)) = &self.apply else {
+            debug_assert!(false, "Ao::apply without Ao::use_apply");
+            return;
+        };
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &targets.apply_group, &[]);
+        pass.draw(0..3, 0..1);
     }
     /// `ao`: `None` for contact shadows alone. `sun`: toward the sun, and
     /// the contact shadows' length (0: none).
@@ -289,6 +382,14 @@ impl Ao {
                 ],
             })
         };
+        let apply_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("GTAO apply"),
+            layout: &self.apply_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&output),
+            }],
+        });
         let raw_group = group(dummy_color, &history[0]);
         let blur_groups = std::array::from_fn(|i| group(&raw, &history[1 - i]));
         AoTargets {
@@ -301,6 +402,7 @@ impl Ao {
             half: self.half,
             temporal: self.temporal,
             wide: reflections.is_some(),
+            apply_group,
         }
     }
     pub fn draw<'t>(
@@ -366,6 +468,26 @@ impl Ao {
     }
 }
 use bytemuck::Zeroable;
+
+/// The multiply after the opaque pass: a full-screen triangle at the scene
+/// depth's clear value (0), whose color is black and whose alpha is the
+/// visibility (1 - occlusion), blended as `dst * src_alpha`.
+const APPLY_SHADER: &str = r#"
+@group(0) @binding(0) var occlusion: texture_2d<f32>;
+
+@vertex
+fn vs_apply(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+    let uv = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+    return vec4<f32>(uv * 2.0 - 1.0, 0.0, 1.0);
+}
+
+@fragment
+fn fs_apply(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+    let size = vec2<i32>(textureDimensions(occlusion)) - 1;
+    let ao = textureLoad(occlusion, clamp(vec2<i32>(at.xy), vec2<i32>(0), size), 0).r;
+    return vec4<f32>(0.0, 0.0, 0.0, 1.0 - ao);
+}
+"#;
 
 #[cfg(test)]
 impl Ao {

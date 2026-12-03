@@ -501,6 +501,16 @@ impl Renderer3D {
         if self.screen.ssr_on && self.screen.ssr.is_none() {
             self.screen.ssr = Some(crate::render::ssr::Ssr::new(device, self.samples));
         }
+        // After the opaque pass only when nothing else needs the pass before
+        // it: contact shadows (they block only the sun, in the lighting) and
+        // reflections share it.
+        self.screen.ao_after =
+            self.screen.ao_enabled && ao_on && post.ao_after_opaque && contact <= 0.0 && !self.screen.ssr_on;
+        if self.screen.ao_after
+            && let Some(ao) = &mut self.screen.ao
+        {
+            ao.use_apply(device, self.shaders.depth_format());
+        }
         self.screen.ssr_thin = self.screen.ssr_on && post.ssr_thin_objects;
         self.screen.ssr_transparent = self.screen.ssr_on && post.ssr_transparent;
         if self.screen.ssr_thin

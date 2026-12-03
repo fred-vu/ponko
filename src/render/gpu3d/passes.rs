@@ -565,6 +565,9 @@ features! {
     /// the frame's, which reads the tone mapped frame and writes the
     /// output; the post pass marks the step for it.
     PLATFORM_UPSCALE = 56, "platform upscale";
+    /// Ambient occlusion is traced after the opaque pass and multiplied
+    /// over its picture (`Post::ao_after_opaque`), not read by its lighting.
+    AO_AFTER = 57, "ambient occlusion after opaque";
 }
 
 impl Features {
@@ -588,6 +591,7 @@ impl Features {
         (Features::TAA, Features::VELOCITY),
         (Features::EFFECTS_BACK, Features::EFFECTS),
         (Features::EFFECTS_ODD, Features::EFFECTS),
+        (Features::AO_AFTER, Features::AO),
         (Features::AO_TEMPORAL, Features::AO),
         (Features::AO_TEMPORAL, Features::VELOCITY),
         (Features::SSR_LEVELS, Features::SSR),
@@ -611,6 +615,8 @@ impl Features {
         (Features::TEMPORAL_UPSCALE, Features::PLATFORM_UPSCALE),
         // The held items draw their motion over the motion pass's image.
         (Features::MOTION_KEPT, Features::VIEW_MODEL_MOTION),
+        // Reflections share the pass before the opaque one with it.
+        (Features::AO_AFTER, Features::SSR),
     ];
 
     pub(crate) const fn with(self, other: Features) -> Features {
@@ -1313,12 +1319,18 @@ pub(crate) const FRAME_PASSES: [Pass; 8] = [
             ),
             step(
                 "ambient occlusion",
-                on(F::AO),
+                When {
+                    all: F::AO,
+                    none: F::AO_AFTER,
+                },
                 &[u(SceneDepth, A::SampleMs), u(AoRaw, A::Color)],
             ),
             step(
                 "ambient occlusion denoise",
-                on(F::AO),
+                When {
+                    all: F::AO,
+                    none: F::AO_AFTER,
+                },
                 &[
                     u(AoRaw, A::Sample),
                     u(SceneDepth, A::SampleMs),
@@ -1353,18 +1365,57 @@ pub(crate) const FRAME_PASSES: [Pass; 8] = [
                     u(GiProbes, A::Sample),
                     // The resolved clouds, over the sky.
                     u(CloudHistory, A::Sample).on(F::CLOUDS),
-                    u(AmbientOcclusion, A::Sample).on(F::AO).off(F::SSR),
+                    u(AmbientOcclusion, A::Sample).on(F::AO).off(F::SSR.with(F::AO_AFTER)),
                     u(ScreenImage, A::Sample).on(F::SSR),
                     u(ReflectionSpread, A::Sample).on(F::SSR_SPREAD),
                     u(SceneDepth, A::DepthLoad),
                     // The lit frame: resolved from the multisampled color, or
                     // drawn directly with one sample; into temporal
-                    // antialiasing's input when that is on.
+                    // antialiasing's input when that is on. With ambient
+                    // occlusion after it, the multisampled color is resolved
+                    // by the step that applies it.
                     u(SceneColor, A::Color).on(F::MSAA),
-                    u(TaaInput, A::Resolve).on(F::MSAA.with(F::TAA)),
-                    u(Hdr, A::Resolve).on(F::MSAA).off(F::TAA),
+                    u(TaaInput, A::Resolve).on(F::MSAA.with(F::TAA)).off(F::AO_AFTER),
+                    u(Hdr, A::Resolve).on(F::MSAA).off(F::TAA.with(F::AO_AFTER)),
                     u(TaaInput, A::Color).on(F::TAA).off(F::MSAA),
                     u(Hdr, A::Color).off(F::MSAA.with(F::TAA)),
+                ],
+            ),
+            // Ambient occlusion after the opaque surfaces (as URP's "After
+            // Opaque"): traced from the depth they wrote, then multiplied
+            // over their picture where a surface is (the sky keeps the
+            // cleared depth). The see-through surfaces of an unsplit frame
+            // and the held items are drawn after it, in the same pass.
+            step(
+                "ambient occlusion",
+                on(F::AO_AFTER),
+                &[u(SceneDepth, A::SampleMs), u(AoRaw, A::Color)],
+            ),
+            step(
+                "ambient occlusion denoise",
+                on(F::AO_AFTER),
+                &[
+                    u(AoRaw, A::Sample),
+                    u(SceneDepth, A::SampleMs),
+                    u(Velocity, A::Sample).on(F::VELOCITY),
+                    u(AoHistory, A::SamplePrevious).on(F::AO_TEMPORAL),
+                    u(AoHistory, A::Color).on(F::AO_TEMPORAL),
+                    u(AmbientOcclusion, A::Color),
+                ],
+            ),
+            step(
+                "ambient occlusion apply",
+                on(F::AO_AFTER),
+                lit_models![
+                    u(TargetImage, A::Sample),
+                    u(GiProbes, A::Sample),
+                    u(AmbientOcclusion, A::Sample),
+                    u(SceneDepth, A::DepthLoad),
+                    u(SceneColor, A::ColorLoad).on(F::MSAA),
+                    u(TaaInput, A::Resolve).on(F::MSAA.with(F::TAA)),
+                    u(Hdr, A::Resolve).on(F::MSAA).off(F::TAA),
+                    u(TaaInput, A::ColorLoad).on(F::TAA).off(F::MSAA),
+                    u(Hdr, A::ColorLoad).off(F::MSAA.with(F::TAA)),
                 ],
             ),
             // The held items' motion over the motion image, now that the

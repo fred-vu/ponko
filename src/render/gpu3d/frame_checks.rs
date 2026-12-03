@@ -240,6 +240,7 @@ impl Renderer3D {
             Features::MOTION_KEPT.only_if(self.screen.motion_kept && targets.velocity.is_some()),
             Features::VIEW_MODEL_MOTION.only_if(self.view_model_motion() && targets.velocity.is_some()),
             Features::AO.only_if(self.screen.ao_enabled),
+            Features::AO_AFTER.only_if(self.screen.ao_enabled && self.screen.ao_after),
             Features::SSR.only_if(self.screen.ssr.is_some() && targets.ssr.is_some()),
             Features::SSR_SPREAD
                 .only_if(self.screen.ssr.is_some() && targets.ssr.is_some() && self.no_spread.is_some()),

@@ -12,18 +12,28 @@ const SIZE: u32 = 64;
 
 #[test]
 fn gtao_darkens_contact_more_than_open_ground_and_aa_smooths_edges() {
-    render(false, false);
+    render(false, false, None);
 }
 #[test]
 fn downlevel_devices_skip_ao_and_keep_post_aa() {
-    render(true, false);
+    render(true, false, None);
 }
 #[test]
 #[ignore = "offscreen 1080p GPU timestamps; run in release with --ignored --nocapture"]
 fn ao_gpu_timings_1080p() {
-    render(false, true);
+    render(false, true, None);
 }
-fn render(downlevel: bool, benchmark: bool) {
+#[test]
+fn ao_after_opaque_darkens_contact_and_direct_light_but_not_the_sky() {
+    // Multisampled with a solid prepass, as on most desktop GPUs; and one
+    // sample without it, as on tiled GPUs, where nothing else would draw
+    // the solid surfaces' depth before the opaque pass.
+    render(false, false, Some((4, true)));
+    render(false, false, Some((1, false)));
+}
+/// `after`: test ambient occlusion after the opaque pass instead, with
+/// these samples per pixel and solid prepass setting.
+fn render(downlevel: bool, benchmark: bool, after: Option<(u32, bool)>) {
     let (width, height) = if benchmark { (1920, 1080) } else { (SIZE, SIZE) };
     let Some(gpu) = crate::render::render_test_support::gpu_with(|adapter| {
         let mut descriptor = wgpu::DeviceDescriptor::default();
@@ -146,7 +156,8 @@ fn render(downlevel: bool, benchmark: bool) {
     ctx.scene3d.sky.atmosphere = false;
     ctx.scene3d.post.bloom = 0.0;
 
-    let mut renderer = Renderer3D::new(&device, &layout, output.format(), 0, &white, 4, true);
+    let (samples, solid_prepass) = after.unwrap_or((4, true));
+    let mut renderer = Renderer3D::new(&device, &layout, output.format(), 0, &white, samples, solid_prepass);
     renderer.create_material(&device, &GpuMaterialDesc::new(&matte), &textures);
     renderer.create_mesh(&device, &ground, &[(0..ground.indices.len() as u32, material)], true);
     renderer.create_mesh(&device, &cube, &[(0..cube.indices.len() as u32, material)], true);
@@ -283,6 +294,68 @@ fn render(downlevel: bool, benchmark: bool) {
     };
 
     let (under, open) = (vec3(0.0, 0.0, 0.7), vec3(0.0, 0.0, 2.5));
+    if after.is_some() {
+        let strong = AmbientOcclusion {
+            enabled: true,
+            radius: 2.0,
+            intensity: 2.0,
+            slices: 6,
+            steps: 12,
+        };
+        let loss = |a: &[u8], b: &[u8], p| brightness(a, p) as i32 - brightness(b, p) as i32;
+        // Ambient light only: as dark as the occlusion in the lighting.
+        let baseline = draw(&mut ctx, wgpu::Color::BLACK);
+        ctx.scene3d.post.ambient_occlusion = strong;
+        let lit = draw(&mut ctx, wgpu::Color::BLACK);
+        ctx.scene3d.post.ao_after_opaque = true;
+        let applied = draw(&mut ctx, wgpu::Color::BLACK);
+        let (contact, open_loss) = (loss(&baseline, &applied, under), loss(&baseline, &applied, open));
+        let lit_contact = loss(&baseline, &lit, under);
+        eprintln!("after opaque: contact loss {contact}, open {open_loss}; in the lighting {lit_contact}");
+        assert!(contact > 15, "applied after the opaque pass, AO darkens: {contact}");
+        assert!(contact > open_loss + 10, "contact {contact}, open {open_loss}");
+        assert!((contact - lit_contact).abs() < 40, "{contact} vs {lit_contact}");
+        // Direct sunlight too (as URP's "After Opaque"); in the lighting
+        // it is left alone (the control).
+        ctx.scene3d.lighting.ambient_intensity = 0.0;
+        ctx.scene3d.lighting.sun_intensity = 3.0;
+        ctx.scene3d.post.ambient_occlusion.enabled = false;
+        let direct = draw(&mut ctx, wgpu::Color::BLACK);
+        ctx.scene3d.post.ambient_occlusion.enabled = true;
+        let direct_ao = draw(&mut ctx, wgpu::Color::BLACK);
+        ctx.scene3d.post.ao_after_opaque = false;
+        let direct_lit_ao = draw(&mut ctx, wgpu::Color::BLACK);
+        assert_eq!(direct, direct_lit_ao, "in the lighting, AO leaves sunlight alone");
+        let direct_loss = loss(&direct, &direct_ao, under);
+        assert!(direct_loss > 15, "after the opaque pass, sunlight darkens too: {direct_loss}");
+        // The sky (the cleared depth) keeps its color: no halo around a
+        // surface against it.
+        // Dim surfaces, so none is as white as the sky.
+        ctx.scene3d.lighting.ambient_intensity = 0.3;
+        ctx.scene3d.lighting.sun_intensity = 0.0;
+        ctx.scene3d.post.ao_after_opaque = true;
+        ctx.scene3d.camera.look_at(vec3(0.0, 3.0, 0.0));
+        let sky_ao = draw(&mut ctx, wgpu::Color::WHITE);
+        ctx.scene3d.post.ambient_occlusion.enabled = false;
+        let sky_clear = draw(&mut ctx, wgpu::Color::WHITE);
+        let mut sky_pixels = 0;
+        for (clear, ao) in sky_clear.as_chunks::<4>().0.iter().zip(sky_ao.as_chunks::<4>().0) {
+            if clear[..3] == [255; 3] {
+                sky_pixels += 1;
+                assert_eq!(&ao[..3], &[255; 3], "no occlusion over the sky");
+            }
+        }
+        assert!(sky_pixels > 100, "the view shows sky: {sky_pixels}");
+        // With contact shadows on, it stays in the lighting.
+        ctx.scene3d.camera.look_at(Vec3::ZERO);
+        ctx.scene3d.post.ambient_occlusion.enabled = true;
+        ctx.scene3d.post.contact_shadows = 0.5;
+        let contact_after = draw(&mut ctx, wgpu::Color::BLACK);
+        ctx.scene3d.post.ao_after_opaque = false;
+        let contact_lit = draw(&mut ctx, wgpu::Color::BLACK);
+        assert_eq!(contact_after, contact_lit, "with contact shadows, AO stays in the lighting");
+        return;
+    }
     let baseline = draw(&mut ctx, wgpu::Color::BLACK);
     ctx.scene3d.post.ambient_occlusion = AmbientOcclusion {
         enabled: true,

@@ -555,6 +555,18 @@ pub struct Post {
     /// false; enable to trade history cost for fewer samples. Only matters
     /// where ambient occlusion runs (not on WebGL2).
     pub ao_temporal: bool,
+    /// Apply ambient occlusion after the opaque pass instead of inside its
+    /// lighting, as URP's "After Opaque" option does: GTAO is traced from
+    /// the depth the opaque pass wrote, then multiplied over the lit opaque
+    /// picture (direct light included; the sky and see-through surfaces
+    /// are not darkened). Without it, the full depth prepass that ambient
+    /// occlusion otherwise needs before the opaque pass is not forced,
+    /// which saves its cost where the renderer would not draw one anyway
+    /// (tiled GPUs draw only cut-out surfaces into it). Default false. Not
+    /// used while contact shadows or screen-space reflections are on (they
+    /// read the same pass before the opaque lighting); ambient occlusion
+    /// then stays in the lighting.
+    pub ao_after_opaque: bool,
     /// Contact shadows: how far, in world units, each pixel looks toward
     /// the sun across the depth buffer for something close that blocks
     /// it. They catch the small shadows the shadow map is too coarse for:
@@ -772,6 +784,7 @@ impl Default for Post {
             ambient_occlusion: AmbientOcclusion::default(),
             ao_half_resolution: false,
             ao_temporal: false,
+            ao_after_opaque: false,
             contact_shadows: 0.0,
             ssr: 0.0,
             ssr_max_distance: 30.0,
@@ -995,6 +1008,7 @@ impl Post {
             ambient_occlusion: ao,
             ao_half_resolution: pick(t, a.ao_half_resolution, b.ao_half_resolution),
             ao_temporal: pick(t, a.ao_temporal, b.ao_temporal),
+            ao_after_opaque: pick(t, a.ao_after_opaque, b.ao_after_opaque),
             contact_shadows: f(a.contact_shadows, b.contact_shadows),
             ssr: f(a.ssr, b.ssr),
             ssr_max_distance: f(a.ssr_max_distance, b.ssr_max_distance),
