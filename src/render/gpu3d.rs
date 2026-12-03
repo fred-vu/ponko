@@ -294,6 +294,11 @@ pub(crate) struct Renderer3D {
     solid_prepass: bool,
     /// `solid_prepass` for `DepthPrepass::Auto`: what suits this GPU.
     solid_prepass_auto: bool,
+    /// Whether cut-out surfaces go through the depth prepass (all but
+    /// `DepthPrepass::Off`); they do anyway with a full prepass. Without
+    /// it, they cut their holes in the opaque pass and write their depth
+    /// there (see [`Renderer3D::cutouts_in_prepass`]).
+    cutout_prepass: bool,
     /// Whether shaders read the scene depth as a float texture (the GL
     /// backend: see [`shaders::reads_depth_as_float`]).
     float_depth: bool,
@@ -1096,6 +1101,7 @@ impl Renderer3D {
             samples,
             solid_prepass,
             solid_prepass_auto: solid_prepass,
+            cutout_prepass: true,
             float_depth,
             depth_copy: float_depth.then(|| depth_copy::DepthCopy::new(device, samples)),
             stencil: Default::default(),

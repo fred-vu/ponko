@@ -261,6 +261,14 @@ impl Renderer3D {
         if stencil_solid && matches!(kind, Kind::Velocity | Kind::VelocityStill) {
             return None;
         }
+        if m.cutout && !m.transparent && !self.cutouts_in_prepass() {
+            match kind.pass() {
+                Pass::Prepass | Pass::PrepassCoverage => return None,
+                // Their own pipeline cuts the holes (see `draw_pipeline`).
+                Pass::Opaque => return Some(PipelineRole::OpaqueSolid),
+                _ => {}
+            }
+        }
         PipelineRole::for_pass(
             kind.pass(),
             m.cutout,
@@ -284,7 +292,8 @@ impl Renderer3D {
         if kind.writes_normals() {
             return shader.prepass_normals(variant, role);
         }
-        if kind == Kind::ViewModel && self.resources.material(id).cutout {
+        let cut_while_lit = kind == Kind::ViewModel || (kind == Kind::Opaque && !self.cutouts_in_prepass());
+        if cut_while_lit && self.resources.material(id).cutout {
             return Some(match self.stencil.view_model_cutout(id, variant.instancing) {
                 Some(pipeline) => pipeline,
                 None => shader.view_model_cutout(variant),
@@ -406,6 +415,13 @@ impl Renderer3D {
             || (self.screen.ao_enabled && !self.screen.ao_after)
             || self.screen.ssr_on
             || self.screen.velocity_on
+    }
+
+    /// Whether cut-out surfaces are laid down in the depth prepass: unless
+    /// `DepthPrepass::Off`, and always with a full prepass. Otherwise they
+    /// cut their holes in the opaque pass, writing their depth there.
+    pub(super) fn cutouts_in_prepass(&self) -> bool {
+        self.cutout_prepass || self.full_prepass()
     }
 
     /// Draws the frame's passes (see the module docs) and leaves the tone

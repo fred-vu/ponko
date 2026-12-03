@@ -152,7 +152,7 @@ impl Renderer3D {
     /// static batches) has anything to draw. `coverage_prepass` records one
     /// when it does, and the frame's features say so.
     pub(super) fn has_cutouts(&self, runs: &[Run], batches: bool) -> bool {
-        if self.samples <= 1 {
+        if self.samples <= 1 || !self.cutouts_in_prepass() {
             return false;
         }
         runs.iter().any(|&(mesh, _, _)| {

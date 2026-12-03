@@ -147,6 +147,10 @@ pub enum DepthPrepass {
     Cutouts,
     /// Every opaque surface, on every GPU (URP's depth priming "Forced").
     All,
+    /// No prepass of its own: cut-out surfaces cut their holes while they
+    /// are lit and write their depth there, as solid ones do. This is
+    /// URP's forward renderer without depth priming, exactly.
+    Off,
 }
 
 /// Ground-truth ambient occlusion. Radius is in world units; quality controls

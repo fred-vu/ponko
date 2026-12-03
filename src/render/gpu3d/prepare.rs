@@ -505,7 +505,9 @@ impl Renderer3D {
             crate::three::DepthPrepass::Auto => self.solid_prepass_auto,
             crate::three::DepthPrepass::Cutouts => false,
             crate::three::DepthPrepass::All => true,
+            _ => false,
         };
+        self.cutout_prepass = !matches!(post.depth_prepass, crate::three::DepthPrepass::Off);
         // After the opaque pass only when nothing else needs the pass before
         // it: contact shadows (they block only the sun, in the lighting) and
         // reflections share it.
