@@ -426,6 +426,44 @@ impl Shaders {
 /// With `float_depth` (the GL backend, see [`reads_depth_as_float`]) the
 /// scene depth is declared as a float texture instead (see [`depth_as_float`]).
 pub(in crate::render) fn for_samples(source: &str, samples: u32, float_depth: bool) -> std::borrow::Cow<'_, str> {
+    // TEMP bugF knobs
+    let dbg = std::env::var("PONKO_DBG_F").unwrap_or_default();
+    if dbg.contains("noao") {
+        return std::borrow::Cow::Owned(for_samples_raw(&source.replace("s.occlusion *= 1.0 - screen.r;", ""), samples, float_depth).into_owned());
+    }
+    if dbg.contains("dist") {
+        return std::borrow::Cow::Owned(for_samples_raw(&source.replace("return vec4<f32>(fog(shade(s), s.world), 1.0);
+}
+
+// Transparent", "let dd = distance(s.world, frame.camera.xyz); return vec4<f32>(screen.r, fract(dd), screen.g, 1.0);
+}
+
+// Transparent"), samples, float_depth).into_owned());
+    }
+    if dbg.contains("ncmp") {
+        let pick = if dbg.contains("pickramp") { "-1.0, 0.0, 0.0" } else if dbg.contains("pickr") { "1.0, 0.0, 0.0" } else if dbg.contains("pickg") { "0.0, 1.0, 0.0" } else { "0.0, 0.0, 1.0" };
+        let source = format!("const DBG_PICK: vec3<f32> = vec3<f32>({pick});
+{source}");
+        return std::borrow::Cow::Owned(for_samples_raw(&source.replace("return vec4<f32>(fog(shade(s), s.world), 1.0);
+}
+
+// Transparent", "let gn = normalize(cross(dp_y, dp_x)); let pick = vec3<f32>(screen.r, screen.g, abs(gn.y)); if DBG_PICK.x < 0.0 { return vec4<f32>(vec3<f32>(in.clip.x / f32(textureDimensions(scene_color_texture).x)), 1.0); } return vec4<f32>(vec3<f32>(dot(pick, DBG_PICK)), 1.0);
+}
+
+// Transparent"), samples, float_depth).into_owned());
+    }
+    if dbg.contains("aoview") {
+        return std::borrow::Cow::Owned(for_samples_raw(&source.replace("return vec4<f32>(fog(shade(s), s.world), 1.0);
+}
+
+// Transparent", "return vec4<f32>(vec3<f32>(screen.r * 8.0), 1.0);
+}
+
+// Transparent"), samples, float_depth).into_owned());
+    }
+    for_samples_raw(source, samples, float_depth)
+}
+fn for_samples_raw(source: &str, samples: u32, float_depth: bool) -> std::borrow::Cow<'_, str> {
     if float_depth {
         // OpenGL ES 3.0 has no textureQueryLevels, and its refraction
         // image has only the base level (see prepare_refraction_copy).
@@ -445,6 +483,33 @@ pub(in crate::render) fn for_samples(source: &str, samples: u32, float_depth: bo
 /// antialiasing, ambient occlusion, reflections, global illumination's
 /// update: they need compute-class devices).
 pub(in crate::render) fn depth_samples(source: &str, samples: u32) -> std::borrow::Cow<'_, str> {
+    let dbg = std::env::var("PONKO_DBG_F").unwrap_or_default();
+    if dbg.contains("aonorm") && source.contains("fn fs_ao") {
+        let patched = source.replace("    let ao = pow(clamp(visibility / max(open, 0.0001), 0.0, 1.0), settings.params.y);
+    return vec4<f32>(1.0 - ao, contact, 0.0, 1.0);",
+            "    let k = select(4, max(i32(pixel_radius), 2), DBG_WIDE); let wl = center - position(p - vec2<i32>(k, 0)); let wr = position(p + vec2<i32>(k, 0)) - center; let wu = center - position(p - vec2<i32>(0, k)); let wd = position(p + vec2<i32>(0, k)) - center;
+    var wn = safe_normalize(cross(select(wl, wr, dot(wr, wr) < dot(wl, wl)), select(wu, wd, dot(wd, wd) < dot(wu, wu))), view); wn = wn * select(-1.0, 1.0, dot(wn, view) >= 0.0);
+    if DBG_NCMP { return vec4<f32>(normal.y, wn.y, 0.0, 1.0); }
+    if DBG_QDIFF { let z0 = z_at(p); return vec4<f32>(clamp(2.0 * (z_at(p + vec2<i32>(1, 0)) - z0) / (z_at(p + vec2<i32>(4, 0)) - z0), 0.0, 1.0), clamp(2.0 * (z_at(p + vec2<i32>(0, 1)) - z0) / (z_at(p + vec2<i32>(0, 4)) - z0), 0.0, 1.0), 0.0, 1.0); }
+    if DBG_DIST { return vec4<f32>(fract(distance(center, settings.camera.xyz)), fract(distance(center, settings.camera.xyz) * 0.25), 0.0, 1.0); }
+    if DBG_STAIR { let zx0 = z_at(p - vec2<i32>(1, 0)); let zx1 = z_at(p); let zx2 = z_at(p + vec2<i32>(1, 0)); let zy0 = z_at(p - vec2<i32>(0, 1)); let zy2 = z_at(p + vec2<i32>(0, 1)); return vec4<f32>(abs(zx2 - 2.0 * zx1 + zx0) / max(abs(zx2 - zx0), 1e-12), abs(zy2 - 2.0 * zx1 + zy0) / max(abs(zy2 - zy0), 1e-12), 0.0, 1.0); }
+    return vec4<f32>(clamp((1.0 - dot(wn, normal)) * 2.5, 0.0, 1.0), contact, 0.0, 1.0);");
+        assert!(patched.len() != source.len(), "aonorm patch missed");
+        let patched = patched.replace("    var value = sum / max(total, 0.00001);", "    var value = sum / max(total, 0.00001);
+    if DBG_RAW { value = textureLoad(image, p / select(1, 2, settings.temporal.z > 0.0), 0).rg; }");
+        let patched = format!("const DBG_RAW: bool = {};
+{patched}", dbg.contains("raw"));
+        let patched = format!("const DBG_WIDE: bool = {};
+const DBG_NCMP: bool = {};
+const DBG_STAIR: bool = {};
+const DBG_DIST: bool = {};
+const DBG_QDIFF: bool = {};
+{patched}", dbg.contains("wide"), dbg.contains("ncmp") && !dbg.contains("stair") && !dbg.contains("dist") && !dbg.contains("qdiff"), dbg.contains("stair"), dbg.contains("dist"), dbg.contains("qdiff"));
+        return std::borrow::Cow::Owned(depth_samples_raw(&patched, samples).into_owned());
+    }
+    depth_samples_raw(source, samples)
+}
+fn depth_samples_raw(source: &str, samples: u32) -> std::borrow::Cow<'_, str> {
     if samples > 1 {
         return std::borrow::Cow::Borrowed(source);
     }

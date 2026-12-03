@@ -401,7 +401,7 @@ impl Renderer3D {
     /// that need it, and for the passes that read the complete depth
     /// before the opaque pass (GTAO, screen-space reflections).
     pub(super) fn full_prepass(&self) -> bool {
-        self.solid_prepass || self.screen.ao_enabled || self.screen.ssr_on || self.screen.velocity_on
+        std::env::var("PONKO_DBG_F").is_ok_and(|v| v.contains("prepass")) || self.solid_prepass || self.screen.ao_enabled || self.screen.ssr_on || self.screen.velocity_on
     }
 
     /// Draws the frame's passes (see the module docs) and leaves the tone
