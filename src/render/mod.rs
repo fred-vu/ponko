@@ -24,6 +24,8 @@ pub(crate) mod capabilities;
 mod clouds;
 #[cfg(all(feature = "window", feature = "3d"))]
 mod debug_lines;
+#[cfg(feature = "dlss")]
+pub(crate) mod dlss;
 #[cfg(all(feature = "window", feature = "3d"))]
 mod frame_gen;
 #[cfg(all(feature = "window", feature = "3d"))]
