@@ -25,6 +25,8 @@ mod clouds;
 #[cfg(all(feature = "window", feature = "3d"))]
 mod debug_lines;
 #[cfg(all(feature = "window", feature = "3d"))]
+mod frame_gen;
+#[cfg(all(feature = "window", feature = "3d"))]
 mod gi;
 #[cfg(feature = "window")]
 mod gpu;
@@ -57,6 +59,8 @@ mod mips;
 mod none;
 #[cfg(all(feature = "window", feature = "3d"))]
 mod occlusion;
+#[cfg(all(feature = "window", feature = "3d", target_os = "macos"))]
+mod paced_present;
 #[cfg(all(feature = "window", feature = "3d"))]
 mod particles;
 mod pipeline_stats;
@@ -143,6 +147,25 @@ pub(crate) const DEFAULT_ANISOTROPY: u16 = 8;
 #[cfg(feature = "window")]
 pub(crate) use shader_diagnostics::{diagnose, without_location};
 pub use shader_status::{ShaderDiagnostic, ShaderKind, ShaderOutcome, ShaderStatus};
+
+/// Frame generation's counts (`Graphics::frame_generation_stats`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FrameGenerationStats {
+    /// Frames drawn since frame generation was turned on.
+    pub drawn: u64,
+    /// Frames shown in that time, the generated ones included.
+    pub shown: u64,
+    /// Whether the last frame showed a generated frame.
+    pub generating: bool,
+    /// Where the images' real presentation times are known (macOS's paced
+    /// presentation): the intervals between the last images that reached
+    /// the screen, in milliseconds, oldest first (up to about two seconds'
+    /// worth). Empty elsewhere.
+    pub shown_intervals_ms: Vec<f32>,
+    /// The generator's GPU time per generated frame, in milliseconds,
+    /// averaged since the stats were last read (0 where unknown).
+    pub generation_gpu_ms: f32,
+}
 
 /// What drawing the last frame cost, from [`Perf::render_stats`](crate::perf::Perf::render_stats).
 ///
