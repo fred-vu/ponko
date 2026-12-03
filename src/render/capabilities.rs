@@ -312,15 +312,17 @@ pub enum GpuFeature {
     /// on a GPU MetalFX supports; the render scales it takes are
     /// [`GpuCapabilities::metalfx_temporal_render_scale`].
     MetalFxTemporalUpscaling,
-    /// Frame generation (`Graphics::set_frame_generation`): today MetalFX's
-    /// frame interpolation, on macOS 26 or later, on a GPU it supports.
+    /// Frame generation (`Graphics::set_frame_generation`): MetalFX's frame
+    /// interpolation on macOS 26 or later on a GPU it supports, else AMD's
+    /// FSR frame generation on every GPU with compute shaders.
     FrameGeneration,
     /// AMD FSR 3.1's temporal upscaler (`Upscaler::Fsr`): every GPU with
     /// compute shaders.
     FsrUpscaling,
     /// NVIDIA DLSS Super Resolution could run here (cargo feature `dlss`,
-    /// experimental): Direct3D 12 on an NVIDIA RTX GPU with NGX in its
-    /// driver. Only detected: the engine doesn't upscale with it yet.
+    /// experimental, untested on supported hardware): an NVIDIA RTX GPU
+    /// with NGX in its driver, asked on Vulkan or Direct3D 12. It upscales
+    /// (`Upscaler::Dlss`) on Vulkan only; on Direct3D 12 it is only detected.
     DlssSuperResolution,
 }
 
@@ -374,7 +376,6 @@ impl GpuFeature {
             self,
             GpuFeature::MetalFxSpatialUpscaling
                 | GpuFeature::MetalFxTemporalUpscaling
-                | GpuFeature::FrameGeneration
                 | GpuFeature::DlssSuperResolution
         )
     }
@@ -840,23 +841,25 @@ pub(crate) fn report(
                     // A real device's report asks NGX (`of_device`).
                     GpuFeature::DlssSuperResolution => (
                         false,
-                        "no DLSS: another upscaler is used".into(),
+                        "no DLSS: FSR upscales instead (Upscaler::Dlss)".into(),
                         if cfg!(feature = "dlss") {
-                            "only a real Direct3D 12 device can be asked".into()
+                            "only a real Vulkan or Direct3D 12 device can be asked".into()
                         } else {
                             "the engine was built without the `dlss` feature".into()
                         },
                     ),
                     // A real device's report asks MetalFX (`of_device`).
-                    GpuFeature::MetalFxSpatialUpscaling
-                    | GpuFeature::MetalFxTemporalUpscaling
-                    | GpuFeature::FrameGeneration => (
+                    // AMD's generator where MetalFX's isn't: compute shaders.
+                    GpuFeature::FrameGeneration => (
+                        limits.compute(),
+                        metalfx_fallback(feature).into(),
+                        no_compute.into(),
+                    ),
+                    GpuFeature::MetalFxSpatialUpscaling | GpuFeature::MetalFxTemporalUpscaling => (
                         false,
                         metalfx_fallback(feature).into(),
                         if cfg!(target_os = "macos") {
                             "only a real Metal device can be asked".into()
-                        } else if feature == GpuFeature::FrameGeneration {
-                            "frame generation has a back end only on macOS (MetalFX) so far".into()
                         } else {
                             "MetalFX exists only on macOS".into()
                         },
@@ -994,7 +997,7 @@ pub(crate) fn of_device(info: &wgpu::AdapterInfo, device: &wgpu::Device, msaa: (
         caps.set_available(GpuFeature::MetalFxTemporalUpscaling, temporal.map(|_| ()));
         caps.set_available(
             GpuFeature::FrameGeneration,
-            crate::render::metalfx::interpolation_support(device),
+            crate::render::metalfx::interpolation_support(device).or_else(|_| crate::render::fsr_fg::support(device)),
         );
         // MetalFX states output-to-input factors; the render scale is the
         // inverse.

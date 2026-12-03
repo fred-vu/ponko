@@ -1184,8 +1184,21 @@ fn frame_generation_makes_a_frame_between_two_drawn_ones_where_it_runs() {
         });
         rig.gpu.queue.submit([encoder.finish()]);
     }
+    // MetalFX's interpolator where it runs (macOS), else AMD's generator,
+    // which runs on every GPU with compute shaders.
+    let fsr = !supported;
+    if fsr && crate::render::fsr_fg::support(&rig.gpu.device).is_err() {
+        let made = rig.renderer.generate_frame(
+            (&rig.gpu.device, &rig.gpu.queue),
+            (&frames[0], &frames[1], &ui, &ui),
+            1.0 / 60.0,
+            false,
+        );
+        assert!(made.is_none(), "no generator here");
+        return;
+    }
     #[cfg(target_os = "macos")]
-    let output = supported
+    let metal = (!fsr)
         .then(|| {
             use crate::render::metalfx as fx;
             fx::make_metal_texture(
@@ -1199,22 +1212,35 @@ fn frame_generation_makes_a_frame_between_two_drawn_ones_where_it_runs() {
             )
         })
         .flatten();
-    #[cfg(not(target_os = "macos"))]
-    let output: Option<wgpu::Texture> = None;
-    let Some(output) = output else {
-        // Nowhere to generate into, and no generator: nothing is generated.
-        assert!(!supported);
-        let made = rig
-            .renderer
-            .generate_frame(&rig.gpu.device, (&frames[0], &frames[1], &ui, &ui), 1.0 / 60.0);
-        assert!(made.is_none(), "no generator here");
-        return;
+    let fsr_output = || {
+        rig.gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("generated"),
+            size: frames[1].size(),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba16Float,
+            usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
     };
+    #[cfg(target_os = "macos")]
+    let output = metal.unwrap_or_else(fsr_output);
+    #[cfg(not(target_os = "macos"))]
+    let output = fsr_output();
     let made = rig
         .renderer
-        .generate_frame(&rig.gpu.device, (&frames[0], &frames[1], &ui, &output), 1.0 / 60.0)
+        .generate_frame(
+            (&rig.gpu.device, &rig.gpu.queue),
+            (&frames[0], &frames[1], &ui, &output),
+            1.0 / 60.0,
+            fsr,
+        )
         .expect("a supported GPU with motion this frame generates a frame");
     rig.gpu.queue.submit([made]);
+    // AMD's output (linear half floats) in the drawn frames' format, to
+    // compare.
+    let output = if fsr { in_format_of(&rig, &output, &frames[1]) } else { output };
     let read = |t: &wgpu::Texture| support::Image::read(&rig.gpu.device, &rig.gpu.queue, t);
     let (before, after, generated) = (read(&frames[0]), read(&frames[1]), read(&output));
     support::keep_image(&generated);
@@ -1229,4 +1255,83 @@ fn frame_generation_makes_a_frame_between_two_drawn_ones_where_it_runs() {
         to_before < apart && to_after < apart,
         "the generated frame lies between the drawn ones: {to_before} and {to_after} against {apart}"
     );
+}
+
+/// `source` (any float format) drawn into a new texture in `like`'s format.
+fn in_format_of(rig: &BatchRig, source: &wgpu::Texture, like: &wgpu::Texture) -> wgpu::Texture {
+    let device = &rig.gpu.device;
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("converted"),
+        size: like.size(),
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: like.format(),
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("convert"),
+        source: wgpu::ShaderSource::Wgsl(
+            "@group(0) @binding(0) var source: texture_2d<f32>;
+             @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+                 let uv = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+                 return vec4<f32>(uv * 2.0 - 1.0, 0.0, 1.0);
+             }
+             @fragment fn fs(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+                 return vec4<f32>(textureLoad(source, vec2<i32>(at.xy), 0).rgb, 1.0);
+             }"
+            .into(),
+        ),
+    });
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("convert"),
+        layout: None,
+        vertex: wgpu::VertexState {
+            module: &module,
+            entry_point: Some("vs"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        fragment: Some(wgpu::FragmentState {
+            module: &module,
+            entry_point: Some("fs"),
+            compilation_options: Default::default(),
+            targets: &[Some(like.format().into())],
+        }),
+        multiview_mask: None,
+        cache: None,
+    });
+    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("convert"),
+        layout: &pipeline.get_bind_group_layout(0),
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::TextureView(&source.create_view(&Default::default())),
+        }],
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("convert"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &target.create_view(&Default::default()),
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(&pipeline);
+        pass.set_bind_group(0, &group, &[]);
+        pass.draw(0..3, 0..1);
+    }
+    rig.gpu.queue.submit([encoder.finish()]);
+    target
 }

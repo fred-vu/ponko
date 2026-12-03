@@ -184,10 +184,19 @@ pub(crate) struct Renderer {
     /// wait for a free image of the layer).
     #[cfg(all(feature = "3d", target_os = "macos"))]
     drawn_pending: bool,
+    /// Elsewhere: the last frame's drawn image is still to present, in the
+    /// middle of this frame's GPU work (see `late_frames`).
+    #[cfg(all(feature = "3d", not(target_os = "macos")))]
+    drawn_pending: bool,
     /// When generated and drawn images reached the screen (seconds), the
     /// newest last: frame generation's presented pacing.
     #[cfg(feature = "3d")]
     shown_times: std::collections::VecDeque<f64>,
+    /// Direct3D 12: the swap chain's last presentation statistics (the
+    /// present's count and the refresh it was shown on) and the intervals
+    /// between images shown, in refreshes, from them.
+    #[cfg(all(feature = "3d", windows))]
+    dxgi_shown: (Option<(u32, u32)>, std::collections::VecDeque<u32>),
     /// The generator's last averaged GPU time per frame (ms).
     #[cfg(feature = "3d")]
     generation_gpu_ms: f32,
@@ -737,24 +746,57 @@ impl Renderer {
             // A test takes one of the places GPU tests share (render_test_support).
             #[cfg(all(test, feature = "window", feature = "3d"))]
             crate::render::render_test_support::take_gpu_place();
-            let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(
-                display,
-            )));
-            let surface = startup::result(instance.create_surface(window.clone()), startup::Step::Surface)?;
-            let adapter = startup::result(
-                instance
+            // Feature `dlss`: Vulkan, with the instance and device
+            // extensions NVIDIA's NGX asks for, where Vulkan is among the
+            // backends asked for (see `dlss.rs`); else as usual.
+            #[cfg(all(feature = "dlss", windows))]
+            let mut with_ngx = None;
+            #[cfg(all(feature = "dlss", windows))]
+            if let Some(instance) = crate::render::dlss::vulkan_instance()
+                && let Ok(surface) = instance.create_surface(window.clone())
+                && let Ok(adapter) = instance
                     .request_adapter(&wgpu::RequestAdapterOptions {
                         power_preference: wgpu::PowerPreference::HighPerformance,
                         compatible_surface: Some(&surface),
                         ..Default::default()
                     })
-                    .await,
-                startup::Step::Adapter,
-            )?;
-            let (device, queue) = startup::result(
-                adapter.request_device(&device_descriptor(&adapter)).await,
-                startup::Step::Device,
-            )?;
+                    .await
+            {
+                with_ngx = Some((instance, surface, adapter));
+            }
+            #[cfg(not(all(feature = "dlss", windows)))]
+            let with_ngx: Option<(wgpu::Instance, wgpu::Surface<'static>, wgpu::Adapter)> = None;
+            let (instance, surface, adapter) = match with_ngx {
+                Some(opened) => opened,
+                None => {
+                    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle_from_env(
+                        Box::new(display),
+                    ));
+                    let surface = startup::result(instance.create_surface(window.clone()), startup::Step::Surface)?;
+                    let adapter = startup::result(
+                        instance
+                            .request_adapter(&wgpu::RequestAdapterOptions {
+                                power_preference: wgpu::PowerPreference::HighPerformance,
+                                compatible_surface: Some(&surface),
+                                ..Default::default()
+                            })
+                            .await,
+                        startup::Step::Adapter,
+                    )?;
+                    (instance, surface, adapter)
+                }
+            };
+            #[cfg(all(feature = "dlss", windows))]
+            let with_ngx = crate::render::dlss::request_vulkan_device(&adapter, &device_descriptor(&adapter));
+            #[cfg(not(all(feature = "dlss", windows)))]
+            let with_ngx: Option<Result<(wgpu::Device, wgpu::Queue), wgpu::RequestDeviceError>> = None;
+            let (device, queue) = match with_ngx {
+                Some(opened) => startup::result(opened, startup::Step::Device)?,
+                None => startup::result(
+                    adapter.request_device(&device_descriptor(&adapter)).await,
+                    startup::Step::Device,
+                )?,
+            };
             (instance, surface, adapter, device, queue)
         };
         // In a browser, a WebGPU device lost while the game runs (the GPU
@@ -1297,8 +1339,12 @@ impl Renderer {
             drawn_interval: (None, 1.0 / 60.0),
             #[cfg(all(feature = "3d", target_os = "macos"))]
             drawn_pending: false,
+            #[cfg(all(feature = "3d", not(target_os = "macos")))]
+            drawn_pending: false,
             #[cfg(feature = "3d")]
             shown_times: Default::default(),
+            #[cfg(all(feature = "3d", windows))]
+            dxgi_shown: Default::default(),
             #[cfg(feature = "3d")]
             generation_gpu_ms: 0.0,
             vsync_asked: (true, false),
@@ -1516,6 +1562,39 @@ impl Renderer {
         )
     }
 
+    /// Elsewhere than macOS (no presented times from the system): notes
+    /// when frame generation handed an image to the swap chain, the pacing
+    /// the statistics report there (the display shows them on the following
+    /// refreshes, in order).
+    #[cfg(feature = "3d")]
+    fn note_presented(&mut self) {
+        // Direct3D 12: when images really reached the screen, from the swap
+        // chain's statistics (the refresh each was shown on).
+        #[cfg(windows)]
+        if let Some((count, refresh)) = self.window_surface.as_ref().and_then(|s| dxgi_statistics(&s.surface)) {
+            if let Some((last_count, last_refresh)) = self.dxgi_shown.0
+                && count == last_count.wrapping_add(1)
+            {
+                if self.dxgi_shown.1.len() >= 240 {
+                    self.dxgi_shown.1.pop_front();
+                }
+                self.dxgi_shown.1.push_back(refresh.wrapping_sub(last_refresh));
+            }
+            if self.dxgi_shown.0.is_none_or(|(c, _)| c != count) {
+                self.dxgi_shown.0 = Some((count, refresh));
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            static START: std::sync::OnceLock<web_time::Instant> = std::sync::OnceLock::new();
+            let t = START.get_or_init(web_time::Instant::now).elapsed().as_secs_f64();
+            if self.shown_times.len() >= 240 {
+                self.shown_times.pop_front();
+            }
+            self.shown_times.push_back(t);
+        }
+    }
+
     /// The intervals (ms) between the images frame generation's paced
     /// presentation put on screen lately (macOS), oldest first: the
     /// display's real pacing.
@@ -1531,6 +1610,17 @@ impl Renderer {
                 }
                 self.shown_times.push_back(t);
             }
+        }
+        // Direct3D 12: the shown intervals, in refreshes of the display.
+        #[cfg(windows)]
+        if !self.dxgi_shown.1.is_empty() {
+            let period = self
+                .window_surface
+                .as_ref()
+                .and_then(|s| s.window.current_monitor())
+                .and_then(|m| m.refresh_rate_millihertz())
+                .map_or(1000.0 / 60.0, |mhz| 1_000_000.0 / mhz.max(1) as f32);
+            return self.dxgi_shown.1.iter().map(|r| *r as f32 * period).collect();
         }
         let times: Vec<f64> = self.shown_times.iter().copied().collect();
         times.windows(2).map(|w| ((w[1] - w[0]) * 1000.0) as f32).collect()
@@ -1605,7 +1695,9 @@ impl Renderer {
     fn record_generation(&mut self, view: &wgpu::TextureView, paced: bool) -> (bool, Vec<wgpu::CommandBuffer>) {
         let dt = self.frame_gen.delta_time();
         let generated = match (self.frame_gen.sources(), self.three.as_mut()) {
-            (Some(sources), Some(three)) => three.generate_frame(&self.device, sources, dt),
+            (Some(sources), Some(three)) => {
+                three.generate_frame((&self.device, &self.queue), sources, dt, self.frame_gen.uses_fsr())
+            }
             _ => None,
         };
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -1636,26 +1728,72 @@ impl Renderer {
             None if paced => return (false, generated.into_iter().collect()),
             None => view,
         };
+        // Elsewhere, taken late: the copy into the window's image comes after
+        // the submission (`present_late`); only a screenshot is recorded here.
         #[cfg(not(target_os = "macos"))]
-        let _ = paced;
+        if paced {
+            if made {
+                self.record_generated_shot(&mut encoder);
+            }
+            return (made, generated.into_iter().chain([encoder.finish()]).collect());
+        }
         if made {
             self.frame_gen.record_generated(&mut encoder, view);
-            if self.generated_shot
-                && let Some(output) = self.frame_gen.output()
-            {
-                let target = Capture::new(&self.device, output.width(), output.height(), output.format());
-                // The copy pass, as into the window (the capture is a
-                // render target, not a copy destination).
-                let target_view = target.texture.create_view(&wgpu::TextureViewDescriptor::default());
-                self.frame_gen.record_generated(&mut encoder, &target_view);
-                target.copy(&mut encoder);
-                self.generated_capture = Some(target);
-                self.generated_shot = false;
-            }
+            self.record_generated_shot(&mut encoder);
         } else {
             self.frame_gen.record_drawn(&mut encoder, view);
         }
         (made, generated.into_iter().chain([encoder.finish()]).collect())
+    }
+
+    /// The generated frame copied for a screenshot, when one was asked
+    /// (`shoot_generated_frame`).
+    #[cfg(feature = "3d")]
+    fn record_generated_shot(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        if self.generated_shot
+            && let Some(output) = self.frame_gen.output()
+        {
+            // In the window's format: the copy pass writes that.
+            let format = self.frame_gen.format().unwrap_or(output.format());
+            let target = Capture::new(&self.device, output.width(), output.height(), format);
+            // The copy pass, as into the window (the capture is a render
+            // target, not a copy destination).
+            let target_view = target.texture.create_view(&wgpu::TextureViewDescriptor::default());
+            self.frame_gen.record_generated(encoder, &target_view);
+            target.copy(encoder);
+            self.generated_capture = Some(target);
+            self.generated_shot = false;
+        }
+    }
+
+    /// Elsewhere than macOS, frame generation's images taken late: the
+    /// generated image (or, without one, this frame) put into the window's
+    /// next image and presented, after this frame's submission.
+    #[cfg(all(feature = "3d", not(target_os = "macos")))]
+    fn present_late(&mut self, generated: bool) {
+        let Some(surface) = &self.window_surface else {
+            return;
+        };
+        let next = match surface.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+            _ => return,
+        };
+        let view = next.texture.create_view(&wgpu::TextureViewDescriptor {
+            format: Some(self.output_format()),
+            ..Default::default()
+        });
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("frame generation late image"),
+        });
+        if generated {
+            self.frame_gen.record_generated(&mut encoder, &view);
+        } else {
+            self.frame_gen.record_drawn(&mut encoder, &view);
+        }
+        self.queue.submit([encoder.finish()]);
+        surface.window.pre_present_notify();
+        self.queue.present(next);
+        self.note_presented();
     }
 
     /// Takes the window's next image and presents this frame in it (frame
@@ -1710,6 +1848,7 @@ impl Renderer {
         self.queue.submit([encoder.finish()]);
         surface.window.pre_present_notify();
         self.queue.present(next);
+        self.note_presented();
     }
 
     /// Which presentation modes the window's surface offers.
@@ -3219,8 +3358,25 @@ impl Renderer {
                 && self.window_surface.is_some()
                 && self.frame_gen.output().is_some()
         };
-        #[cfg(not(all(feature = "3d", target_os = "macos")))]
+        // Elsewhere (Vulkan, Direct3D 12, ...), frame generation takes the
+        // swap chain's images late as well (`late_frames`): the last frame's
+        // drawn image is presented in the middle of this frame's GPU work,
+        // then the generated one at its end.
+        #[cfg(all(feature = "3d", not(target_os = "macos")))]
+        let paced = late_frames()
+            && self.frame_gen.asked
+            && self.frame_gen.generated_last
+            && !capture
+            && !self.only_hidden
+            && self.window_surface.is_some()
+            && self.frame_gen.output().is_some();
+        #[cfg(not(feature = "3d"))]
         let paced = false;
+        // Not taking images late this frame: the last drawn image now.
+        #[cfg(all(feature = "3d", not(target_os = "macos")))]
+        if !paced && std::mem::take(&mut self.drawn_pending) {
+            self.present_drawn_frame(true);
+        }
         // macOS, adaptive vsync on a variable refresh display: this frame
         // goes into a drawable of the layer, presented after the last one
         // has been on screen at least the display's frame cap interval
@@ -3662,10 +3818,10 @@ impl Renderer {
                 format: Some(self.output_format()),
                 ..Default::default()
             })),
-            #[cfg(all(feature = "3d", target_os = "macos"))]
-            // A stand-in until the drawable is taken: frame generation draws
-            // the 3D picture and UI into images of its own, and the
-            // generated image into the drawable.
+            #[cfg(feature = "3d")]
+            // A stand-in until the drawable (or late image) is taken: frame
+            // generation draws the 3D picture and UI into images of its own,
+            // and the generated image into the drawable.
             None if paced => self.frame_gen.output().map(|o| o.create_view(&Default::default())),
             #[cfg(all(feature = "3d", target_os = "macos"))]
             None if own_frame => self.paced_frame.as_ref().map(|d| {
@@ -3833,6 +3989,24 @@ impl Renderer {
         };
         #[cfg(not(feature = "3d"))]
         let (generated, generation_tail): (bool, Vec<wgpu::CommandBuffer>) = (false, Vec::new());
+        // Frame generation's images taken late (not macOS): the last
+        // frame's drawn image is presented between the first half of this
+        // frame's 3D work and the rest, so on the GPU it is ready about half
+        // a frame after the last generated one and half a frame before the
+        // next: the swap chain shows the two evenly, whatever the present
+        // mode, as the GPU's order paces them.
+        #[cfg(all(feature = "3d", not(target_os = "macos")))]
+        let buffers_3d = if paced && std::mem::take(&mut self.drawn_pending) {
+            let mut first = buffers_3d;
+            let rest = first.split_off(first.len() / 2);
+            self.queue.submit(mipmaps.into_iter().chain(panel_commands).chain(overlay_commands).chain(first));
+            self.present_drawn_frame(true);
+            (Default::default(), Default::default(), Default::default(), rest)
+        } else {
+            (mipmaps, panel_commands, overlay_commands, buffers_3d)
+        };
+        #[cfg(all(feature = "3d", not(target_os = "macos")))]
+        let (mipmaps, panel_commands, overlay_commands, buffers_3d) = buffers_3d;
         let submitted = self.queue.submit(
             mipmaps
                 .into_iter()
@@ -3846,6 +4020,10 @@ impl Renderer {
         SUBMIT.end(submit);
         if hidden {
             self.hidden_in_flight.push_back(submitted);
+        }
+        #[cfg(feature = "3d")]
+        if generated && let Some(three) = &self.three {
+            three.generation_submitted();
         }
         // With 3D views, the main 3D frame was submitted (and its occlusion
         // readback started) when they were drawn.
@@ -3869,6 +4047,10 @@ impl Renderer {
                 window_surface.window.pre_present_notify();
             }
             self.queue.present(frame);
+            #[cfg(feature = "3d")]
+            if generating {
+                self.note_presented();
+            }
         }
         // Adaptive vsync's paced frame (macOS).
         #[cfg(all(feature = "3d", target_os = "macos"))]
@@ -3885,6 +4067,11 @@ impl Renderer {
             let wait = self.paced_wait();
             self.paced.present(&self.device, &self.queue, drawable, wait);
         }
+        // Taken late (not macOS): the generated image now.
+        #[cfg(all(feature = "3d", not(target_os = "macos")))]
+        if paced {
+            self.present_late(generated);
+        }
         // After the generated frame, the drawn one, on the next refresh.
         #[cfg(feature = "3d")]
         if generating {
@@ -3896,13 +4083,13 @@ impl Renderer {
             self.drawn_interval.0 = Some(now);
             #[cfg(target_os = "macos")]
             let deferred = paced;
+            // Elsewhere the drawn image always waits for the middle of the
+            // next frame's GPU work (or its start, if that frame isn't taken
+            // late).
             #[cfg(not(target_os = "macos"))]
-            let deferred = false;
+            let deferred = late_frames();
             if generated && deferred {
-                #[cfg(target_os = "macos")]
-                {
-                    self.drawn_pending = true;
-                }
+                self.drawn_pending = true;
             } else if generated {
                 self.present_drawn_frame(false);
             }
@@ -4497,4 +4684,31 @@ mod stored_layer_tests {
             "two layers are an array already"
         );
     }
+}
+
+/// Direct3D 12: the swap chain's presentation statistics for `surface`:
+/// the count of the last present that reached the screen and the refresh
+/// it was shown on. `None` on other backends or where the swap chain has
+/// none yet.
+#[cfg(all(feature = "3d", windows))]
+fn dxgi_statistics(surface: &wgpu::Surface<'_>) -> Option<(u32, u32)> {
+    // SAFETY: the swap chain is wgpu's DX12 surface's own, borrowed for this
+    // call only; GetFrameStatistics only reads the swap chain's counters.
+    unsafe {
+        let hal = surface.as_hal::<wgpu::hal::api::Dx12>()?;
+        let chain = hal.swap_chain()?;
+        let mut stats = windows::Win32::Graphics::Dxgi::DXGI_FRAME_STATISTICS::default();
+        chain.GetFrameStatistics(&mut stats).ok()?;
+        (stats.PresentCount != 0).then_some((stats.PresentCount, stats.PresentRefreshCount))
+    }
+}
+
+/// Frame generation off macOS: whether its images are taken late and the
+/// drawn one presented in the middle of the next frame's GPU work (the
+/// default), or (`PONKO_FRAME_GENERATION_PACING=immediate`) both presented
+/// back to back at the end of the frame, as before (for comparing).
+#[cfg(all(feature = "3d", not(target_os = "macos")))]
+fn late_frames() -> bool {
+    static LATE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LATE.get_or_init(|| std::env::var("PONKO_FRAME_GENERATION_PACING").map_or(true, |v| v != "immediate"))
 }

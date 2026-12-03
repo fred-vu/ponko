@@ -1556,6 +1556,7 @@ typedef enum PonkoUpscaler {
   PONKO_UPSCALER_METALFX_SPATIAL = 2,
   PONKO_UPSCALER_METALFX_TEMPORAL = 3,
   PONKO_UPSCALER_FSR = 4,
+  PONKO_UPSCALER_DLSS = 5,
 } PonkoUpscaler;
 
 typedef enum PonkoConsoleType {
