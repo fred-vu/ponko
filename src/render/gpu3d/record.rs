@@ -230,6 +230,12 @@ impl Kind {
     }
 }
 
+thread_local! {
+    /// Set on the recording thread while a target camera's view is recorded
+    /// (see [`Renderer3D::view_prepass`]); passes record on several threads.
+    static IN_TARGET_VIEW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 impl Renderer3D {
     /// The stencil operations of a pass on the scene depth: `None` while it
     /// has no stencil bits or for a read-only pass, else cleared to 0
@@ -266,7 +272,7 @@ impl Renderer3D {
             m.cutout,
             m.transparent,
             self.samples > 1,
-            self.full_prepass() && !stencil_solid,
+            self.view_prepass() && !stencil_solid,
         )
     }
 
@@ -400,6 +406,18 @@ impl Renderer3D {
     /// Whether solid surfaces go through the depth prepass too: on GPUs
     /// that need it, and for the passes that read the complete depth
     /// before the opaque pass (GTAO, screen-space reflections).
+    /// [`Self::full_prepass`] for the view being recorded: a target
+    /// camera's view reads no ambient occlusion, reflections or motion, so
+    /// only the GPU's own choice counts there.
+    pub(super) fn view_prepass(&self) -> bool {
+        if IN_TARGET_VIEW.get() {
+            // TEMP-PERF knob (measurement only, never commit)
+            self.solid_prepass && std::env::var("PONKO_TEMP_TARGET_PREPASS").as_deref() != Ok("0")
+        } else {
+            self.full_prepass()
+        }
+    }
+
     pub(super) fn full_prepass(&self) -> bool {
         self.solid_prepass || self.screen.ao_enabled || self.screen.ssr_on || self.screen.velocity_on
     }
@@ -792,7 +810,9 @@ impl Renderer3D {
                         None => (clear, true),
                     };
                     let particles = self.particles.target(*id).map(|p| (p, textures));
+                    IN_TARGET_VIEW.set(true);
                     self.draw_view(encoder, (*id, target), runs, *batch_view, background, time, particles);
+                    IN_TARGET_VIEW.set(false);
                     self.record_view_effects(encoder, target, time);
                 }
                 if !self.render_targets.mips_due.is_empty() {
