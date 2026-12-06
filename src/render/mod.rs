@@ -621,6 +621,8 @@ mod instance_cells_bench;
 #[cfg(all(test, feature = "window", feature = "3d"))]
 mod instance_cells_render_test;
 #[cfg(all(test, feature = "window", feature = "3d"))]
+mod instance_emissive_render_test;
+#[cfg(all(test, feature = "window", feature = "3d"))]
 mod known_content_render_test;
 #[cfg(all(test, feature = "window", feature = "3d"))]
 mod material_layers_render_test;
@@ -749,11 +751,11 @@ pub use crate::three::{
     CrowdClip, CrowdInstance, CrowdLevel, CrowdOptions, DepthOfField, Effect, EnvironmentMap, GlobalIllumination,
     GpuBuffer, GraphicsQuality, Icon, IconPart, InstanceBatch, InstanceBatchOptions, InstanceLevel, Lighting,
     LodFadeTime, LodGroup, LodHysteresis, LodLevel, LodPick, LodRenderer, LodSettings, LodShadow, MAX_CROWD_INSTANCES,
-    MAX_CROWD_LEVELS, Material, MaterialDesc, MaterialInputs, Mesh, MeshCost, MeshData, Model, ModelCamera, ModelLight,
-    ModelLightKind, ModelMaterial, ModelMaterials, ModelProjection, Post, PostVolume, Readback, ReceivesDecals,
-    RenderPasses, RenderTarget, SceneSettings, ScreenEffect, Shader, ShadowFilter, ShadowMesh, ShadowOnly, Sky,
-    SkyShader, SplitToning, Stencil, StencilCompare, StencilFace, StencilOp, StreamedLod, SweepOptions, TargetCamera,
-    TargetEffect, TextureMap, TextureTransform, TextureTransformOverrides, Tonemap,
+    MAX_CROWD_LEVELS, Material, MaterialDesc, MaterialInputs, Mesh, MeshCost, MeshData, Model, ModelCamera,
+    ModelEmissive, ModelLight, ModelLightKind, ModelMaterial, ModelMaterials, ModelProjection, Post, PostVolume,
+    Readback, ReceivesDecals, RenderPasses, RenderTarget, SceneSettings, ScreenEffect, Shader, ShadowFilter,
+    ShadowMesh, ShadowOnly, Sky, SkyShader, SplitToning, Stencil, StencilCompare, StencilFace, StencilOp, StreamedLod,
+    SweepOptions, TargetCamera, TargetEffect, TextureMap, TextureTransform, TextureTransformOverrides, Tonemap,
 };
 #[cfg(feature = "3d")]
 pub use crate::three::{

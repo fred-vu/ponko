@@ -4584,6 +4584,10 @@ typedef struct PonkoReceivesDecals {
   uint32_t layers;
 } PonkoReceivesDecals;
 
+typedef struct PonkoModelEmissive {
+  float strength;
+} PonkoModelEmissive;
+
 typedef struct PonkoVelocity3D {
   struct PonkoVec3 linear;
   struct PonkoVec3 angular;
@@ -9015,6 +9019,8 @@ enum PonkoStatus ponko_decal3d_component(struct PonkoWorld *world, uint32_t *out
 
 enum PonkoStatus ponko_receives_decals_component(struct PonkoWorld *world, uint32_t *out_id);
 
+enum PonkoStatus ponko_model_emissive_component(struct PonkoWorld *world, uint32_t *out_id);
+
 enum PonkoStatus ponko_world_set_shadow_only(struct PonkoWorld *world,
                                              uint64_t entity,
                                              bool shadow_only);
@@ -9163,6 +9169,28 @@ enum PonkoStatus ponko_ctx_instance_cell_len(struct PonkoCtx *ctx,
                                              size_t *output);
 
 enum PonkoStatus ponko_ctx_free_instance_cell(struct PonkoCtx *ctx, struct PonkoInstanceCell cell);
+
+enum PonkoStatus ponko_ctx_set_instance_emissive(struct PonkoCtx *ctx,
+                                                 struct PonkoInstanceBatch batch,
+                                                 size_t first,
+                                                 const float *values,
+                                                 size_t count);
+
+enum PonkoStatus ponko_ctx_instance_emissive(struct PonkoCtx *ctx,
+                                             struct PonkoInstanceBatch batch,
+                                             size_t index,
+                                             float *output);
+
+enum PonkoStatus ponko_ctx_set_instance_cell_emissive(struct PonkoCtx *ctx,
+                                                      struct PonkoInstanceCell cell,
+                                                      size_t first,
+                                                      const float *values,
+                                                      size_t count);
+
+enum PonkoStatus ponko_ctx_instance_cell_emissive(struct PonkoCtx *ctx,
+                                                  struct PonkoInstanceCell cell,
+                                                  size_t index,
+                                                  float *output);
 
 struct PonkoCrowdInstance ponko_crowd_instance_at(struct PonkoVec3 position);
 
