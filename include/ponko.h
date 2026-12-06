@@ -269,7 +269,7 @@
 
 #define PONKO_NAV_BAKE_SETTINGS_EX_VERSION 1
 
-#define PONKO_LIGHTING_EX_VERSION 1
+#define PONKO_LIGHTING_EX_VERSION 2
 
 #define PONKO_POST_EX_VERSION 6
 
@@ -345,13 +345,13 @@
 
 #define PONKO_WINDOW_MODE_EX_VERSION 1
 
-#define PONKO_WINDOW_PROPERTIES_EX_VERSION 2
+#define PONKO_WINDOW_PROPERTIES_EX_VERSION 3
 
 #define PONKO_WINDOW_IMAGE_EX_VERSION 1
 
 #define PONKO_WINDOW_MONITOR_EX_VERSION 2
 
-#define PONKO_WINDOW_STATE_EX_VERSION 1
+#define PONKO_WINDOW_STATE_EX_VERSION 2
 
 #define PONKO_WINDOW_EVENT_EX_VERSION 1
 
@@ -3842,6 +3842,7 @@ typedef struct PonkoLightingEx {
   struct PonkoLighting lighting;
   float shadow_sun_size;
   float shadow_sun_step;
+  float shadow_strength;
 } PonkoLightingEx;
 
 typedef struct PonkoPostEx {
@@ -4517,6 +4518,7 @@ typedef struct PonkoWindowPropertiesEx {
   bool always_on_top;
   bool decorations;
   bool cap_3d_to_native_pixels;
+  bool maximized;
 } PonkoWindowPropertiesEx;
 
 typedef struct PonkoWindowImageEx {
@@ -4552,6 +4554,7 @@ typedef struct PonkoWindowStateEx {
   bool focused;
   bool minimized;
   uint32_t monitor;
+  bool maximized;
 } PonkoWindowStateEx;
 
 typedef struct PonkoWindowEventEx {
@@ -11907,6 +11910,8 @@ enum PonkoStatus ponko_ctx_window_set_resize_limits(struct PonkoCtx *ctx,
                                                     const struct PonkoVec2 *max);
 
 enum PonkoStatus ponko_ctx_window_set_always_on_top(struct PonkoCtx *ctx, bool value);
+
+enum PonkoStatus ponko_ctx_window_set_maximized(struct PonkoCtx *ctx, bool value);
 
 enum PonkoStatus ponko_ctx_window_set_decorations(struct PonkoCtx *ctx, bool value);
 
