@@ -526,7 +526,12 @@ enum class gpu_tier : uint32_t { webgl2 = 0, baseline = 1, desktop = 2 };
 enum class gpu_feature : uint32_t {
     timestamps = 0, compute = 1, storage_buffers = 2, compute_culling = 3, gpu_skinning = 4,
     occlusion_culling = 5, temporal_antialiasing = 6, ambient_occlusion = 7, contact_shadows = 8,
-    screen_space_reflections = 9, global_illumination = 10, decals = 11, multisampling = 12
+    screen_space_reflections = 9, global_illumination = 10, decals = 11, multisampling = 12,
+    metalfx_spatial_upscaling = 13,
+    metalfx_temporal_upscaling = 14,
+    frame_generation = 15,
+    fsr_upscaling = 16,
+    dlss_super_resolution = 17
 };
 /// How HDR light maps to the screen (`post::tonemap`).
 enum class tonemap : uint32_t { aces = 0, agx = 1, neutral = 2, none = 3 };
@@ -1821,7 +1826,8 @@ inline std::string gpu_tier_report(gpu_tier t) {
 inline plural_category plural(const char* language, double count) {
     PonkoPluralCategory c{}; detail::check(ponko_plural_category(language, count, &c)); return plural_category(c);
 }
-/// Whether every GPU of tier `t` has feature `f`. Needs no GPU.
+/// Whether feature `f` is available at tier `t`'s minimum capabilities. Needs no GPU.
+/// Use ctx::gpu_has() for features that require a real device query.
 inline bool gpu_tier_has(gpu_tier t, gpu_feature f) {
     bool on = false; detail::check(ponko_gpu_tier_feature(uint32_t(t), uint32_t(f), &on)); return on;
 }
