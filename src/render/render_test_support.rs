@@ -402,6 +402,8 @@ pub(super) fn gpu_adjusted(
     open(&test_instance(), None, describe, adjust).map(|(_, gpu)| gpu)
 }
 
+// Only paced presentation on macOS draws into a surface in a test.
+#[cfg(all(feature = "window", feature = "3d", target_os = "macos"))]
 /// A device opened with an adapter that can present to a surface, the
 /// adapter, and the surface.
 pub(crate) struct SurfaceGpu {
@@ -419,6 +421,7 @@ pub(crate) struct SurfaceGpu {
 /// was picked with `WGPU_BACKEND`) is a capability skip with the reason
 /// `make_surface` gives; a missing adapter or device is reported as for
 /// [`gpu`]. Whatever the surface draws from (the layer) must outlive it.
+#[cfg(all(feature = "window", feature = "3d", target_os = "macos"))]
 pub(crate) fn gpu_with_surface(
     make_surface: impl FnOnce(&wgpu::Instance) -> Result<wgpu::Surface<'static>, String>,
 ) -> Option<SurfaceGpu> {
