@@ -3008,6 +3008,12 @@ typedef void (*PonkoResourceScopeFn)(struct PonkoWorld *world, void *value, void
 
 typedef uint32_t (*PonkoJsonConvertFn)(void *user, const char *json, const char **out_json);
 
+typedef struct PonkoDVec3 {
+  double x;
+  double y;
+  double z;
+} PonkoDVec3;
+
 typedef struct PonkoScenarioReport {
   uint32_t status;
   bool failed;
@@ -8185,6 +8191,17 @@ enum PonkoStatus ponko_ctx_spawn_level_without_saved_objects(struct PonkoCtx *ct
                                                              const struct PonkoLevelOptions *options,
                                                              uint64_t *out_root);
 
+enum PonkoStatus ponko_ctx_world_origin(struct PonkoCtx *ctx,
+                                        struct PonkoDVec3 *out_origin,
+                                        uint64_t *out_shifts);
+
+enum PonkoStatus ponko_ctx_shift_origin(struct PonkoCtx *ctx, struct PonkoVec3 delta);
+
+enum PonkoStatus ponko_ctx_keep_origin_near(struct PonkoCtx *ctx,
+                                            struct PonkoVec3 focus,
+                                            float radius,
+                                            struct PonkoVec3 *out_shift);
+
 struct PonkoInputScenario *ponko_input_scenario_new(void);
 
 void ponko_input_scenario_free(struct PonkoInputScenario *scenario);
@@ -8814,6 +8831,12 @@ enum PonkoStatus ponko_cells_is_loaded(struct PonkoCellStreamer *cells,
                                        struct PonkoCell cell,
                                        bool *out_loaded,
                                        size_t *out_count);
+
+enum PonkoStatus ponko_cells_set_origin(struct PonkoCellStreamer *cells, struct PonkoDVec3 origin);
+
+enum PonkoStatus ponko_cells_corner(struct PonkoCellStreamer *cells,
+                                    struct PonkoCell cell,
+                                    struct PonkoVec3 *out_corner);
 
 enum PonkoStatus ponko_cells_clear(struct PonkoCellStreamer *cells);
 
