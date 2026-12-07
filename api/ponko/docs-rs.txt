@@ -7001,6 +7001,7 @@ pub fn ponko::locale::Strings::fmt(&self, &mut core::fmt::Formatter<'_>) -> core
 pub fn ponko::locale::plural_categories(&str) -> &'static [ponko::locale::PluralCategory]
 pub fn ponko::locale::plural_category(&str, f64) -> ponko::locale::PluralCategory
 pub mod ponko::math
+pub use ponko::math::DVec3
 pub use ponko::math::EulerRot
 pub use ponko::math::IVec2
 pub use ponko::math::Mat4
@@ -7009,6 +7010,7 @@ pub use ponko::math::UVec2
 pub use ponko::math::Vec2
 pub use ponko::math::Vec3
 pub use ponko::math::Vec4
+pub use ponko::math::dvec3
 pub use ponko::math::uvec2
 pub use ponko::math::vec2
 pub use ponko::math::vec3
@@ -8778,6 +8780,34 @@ pub const fn ponko::net::seq_diff(u16, u16) -> i16
 pub const fn ponko::net::seq_newer(u16, u16) -> bool
 pub fn ponko::net::steam_lobby_from_args() -> core::option::Option<ponko::net::SteamLobbyId>
 pub fn ponko::net::steam_wait_for_invite(&ponko::net::SteamClient, core::time::Duration) -> core::option::Option<ponko::net::SteamLobbyId>
+pub mod ponko::origin
+pub struct ponko::origin::OriginShifted
+pub ponko::origin::OriginShifted::delta: glam::f32::vec3::Vec3
+pub ponko::origin::OriginShifted::origin: glam::f64::dvec3::DVec3
+impl core::clone::Clone for ponko::origin::OriginShifted
+pub fn ponko::origin::OriginShifted::clone(&self) -> Self
+impl core::cmp::PartialEq for ponko::origin::OriginShifted
+pub fn ponko::origin::OriginShifted::eq(&self, &Self) -> bool
+impl core::fmt::Debug for ponko::origin::OriginShifted
+pub fn ponko::origin::OriginShifted::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for ponko::origin::OriginShifted
+impl core::marker::StructuralPartialEq for ponko::origin::OriginShifted
+pub struct ponko::origin::WorldOrigin
+impl ponko::origin::WorldOrigin
+pub fn ponko::origin::WorldOrigin::position(&self) -> glam::f64::dvec3::DVec3
+pub fn ponko::origin::WorldOrigin::shifts(&self) -> u64
+pub fn ponko::origin::WorldOrigin::to_absolute(&self, glam::f32::vec3::Vec3) -> glam::f64::dvec3::DVec3
+pub fn ponko::origin::WorldOrigin::to_local(&self, glam::f64::dvec3::DVec3) -> glam::f32::vec3::Vec3
+impl core::clone::Clone for ponko::origin::WorldOrigin
+pub fn ponko::origin::WorldOrigin::clone(&self) -> Self
+impl core::cmp::PartialEq for ponko::origin::WorldOrigin
+pub fn ponko::origin::WorldOrigin::eq(&self, &Self) -> bool
+impl core::default::Default for ponko::origin::WorldOrigin
+pub fn ponko::origin::WorldOrigin::default() -> Self
+impl core::fmt::Debug for ponko::origin::WorldOrigin
+pub fn ponko::origin::WorldOrigin::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for ponko::origin::WorldOrigin
+impl core::marker::StructuralPartialEq for ponko::origin::WorldOrigin
 pub mod ponko::particles
 pub enum ponko::particles::ParticleSpace
 pub ponko::particles::ParticleSpace::Local
@@ -12431,6 +12461,10 @@ pub fn ponko::prelude::Ctx::is_live<H: ponko::handle::Handle>(&self, H) -> bool
 pub fn ponko::prelude::Ctx::live_counts(&self) -> ponko::handle::LiveCounts
 impl ponko::prelude::Ctx
 pub fn ponko::prelude::Ctx::immediate_ui(&mut self) -> ponko::ui::UiImmediateFrame<'_>
+impl ponko::prelude::Ctx
+pub fn ponko::prelude::Ctx::keep_origin_near(&mut self, glam::f32::vec3::Vec3, f32) -> core::option::Option<glam::f32::vec3::Vec3>
+pub fn ponko::prelude::Ctx::shift_origin(&mut self, glam::f32::vec3::Vec3)
+pub fn ponko::prelude::Ctx::world_origin(&self) -> ponko::origin::WorldOrigin
 impl ponko::prelude::Ctx
 pub fn ponko::prelude::Ctx::load_collision_mesh(&mut self, &str) -> ponko::d3::CollisionMesh
 pub fn ponko::prelude::Ctx::load_collision_mesh_with(&mut self, &str, ponko::d3::CollisionMeshOptions) -> ponko::d3::CollisionMesh
@@ -17381,6 +17415,7 @@ pub fn ponko::streaming::CellStreamer::is_loaded(&self, (i32, i32)) -> bool
 pub fn ponko::streaming::CellStreamer::loaded(&self) -> impl core::iter::traits::iterator::Iterator<Item = (i32, i32)> + '_
 pub fn ponko::streaming::CellStreamer::loaded_count(&self) -> usize
 pub fn ponko::streaming::CellStreamer::new(f32, f32, f32) -> Self
+pub fn ponko::streaming::CellStreamer::set_origin(&mut self, glam::f64::dvec3::DVec3)
 pub fn ponko::streaming::CellStreamer::to_drop(&self) -> &[(i32, i32)]
 pub fn ponko::streaming::CellStreamer::to_load(&self) -> &[(i32, i32)]
 pub fn ponko::streaming::CellStreamer::update(&mut self, glam::f32::vec3::Vec3, usize)
