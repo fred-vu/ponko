@@ -767,4 +767,3 @@ fn ctx_keeps_fewer_than_forty_documented_methods() {
         assert!(methods.contains(&kept), "`Ctx::{kept}` is the one spelling");
     }
 }
-

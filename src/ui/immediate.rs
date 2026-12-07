@@ -299,7 +299,6 @@ impl UiImmediate {
         gfx.ui_fill(fill, style.accent, 0.25);
         self.this_frame.push(rect);
     }
-
 }
 
 /// The immediate widgets for one call site: from

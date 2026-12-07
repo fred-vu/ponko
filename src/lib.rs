@@ -336,8 +336,8 @@ pub mod state;
 #[cfg(feature = "steam")]
 pub mod steam;
 pub mod storage;
-mod suggest;
 pub mod streaming;
+mod suggest;
 pub mod system_view;
 pub mod systems;
 pub mod text;

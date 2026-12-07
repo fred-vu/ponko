@@ -3952,11 +3952,6 @@ pub fn ponko::input::Input::preedit_cursor(&self) -> core::option::Option<(usize
 pub fn ponko::input::Input::set_ime_allowed(&mut self, bool)
 pub fn ponko::input::Input::set_ime_cursor_area(&mut self, ponko::camera::Rect)
 impl ponko::input::Input
-pub fn ponko::input::Input::cancel_scenario(&mut self, &mut ponko_ecs::world::World, &mut ponko::prelude::Time) -> bool
-pub fn ponko::input::Input::injection_allowed(&self) -> bool
-pub fn ponko::input::Input::scenario_report<'w>(&self, &'w ponko_ecs::world::World) -> core::option::Option<&'w ponko::scenario::ScenarioReport>
-pub fn ponko::input::Input::start_scenario(&mut self, &mut ponko_ecs::world::World, &mut ponko::prelude::Time, ponko::scenario::InputScenario)
-impl ponko::input::Input
 pub fn ponko::input::Input::extended_force_feedback_support(&self, ponko::input::Joystick) -> ponko::input::ExtendedForceFeedbackSupport
 pub fn ponko::input::Input::feed_joystick_connected(&mut self, ponko::input::Joystick, ponko::input::JoystickInfo)
 pub fn ponko::input::Input::force_feedback(&self, ponko::input::Joystick) -> ponko::input::ForceFeedback
@@ -3994,6 +3989,9 @@ pub fn ponko::input::Input::gamepad_touchpad_events(&self) -> &[(ponko::input::G
 pub fn ponko::input::Input::set_gamepad_light(&mut self, ponko::input::Gamepad, ponko::color::Color)
 pub fn ponko::input::Input::set_gamepad_player_leds(&mut self, ponko::input::Gamepad, core::option::Option<u8>)
 pub fn ponko::input::Input::set_gamepad_trigger_effects(&mut self, ponko::input::Gamepad, ponko::input::TriggerEffect, ponko::input::TriggerEffect)
+impl ponko::input::Input
+pub fn ponko::input::Input::injection_allowed(&self) -> bool
+pub fn ponko::input::Input::scenario_report<'w>(&self, &'w ponko_ecs::world::World) -> core::option::Option<&'w ponko::scenario::ScenarioReport>
 impl ponko::input::Input
 pub fn ponko::input::Input::is_recording(&self) -> bool
 pub fn ponko::input::Input::start_recording(&mut self)
@@ -7674,18 +7672,8 @@ pub fn ponko::prelude::Ctx::start_scenario(&mut self, ponko::scenario::InputScen
 impl ponko::prelude::Ctx
 pub fn ponko::prelude::Ctx::capabilities_json(&self) -> alloc::string::String
 pub fn ponko::prelude::Ctx::control_addr(&self) -> core::option::Option<core::net::socket_addr::SocketAddr>
-pub fn ponko::prelude::Ctx::draw(&mut self, ponko::texture::Texture, glam::f32::vec2::Vec2)
-pub fn ponko::prelude::Ctx::draw_text(&mut self, &str, glam::f32::vec2::Vec2, f32, ponko::color::Color)
-pub fn ponko::prelude::Ctx::dt(&self) -> f32
 pub fn ponko::prelude::Ctx::ecs_diagnostics(&self) -> ponko::diagnostics::EcsDiagnostics
-pub fn ponko::prelude::Ctx::key_down(&self, ponko::input::Key) -> bool
-pub fn ponko::prelude::Ctx::key_pressed(&self, ponko::input::Key) -> bool
-pub fn ponko::prelude::Ctx::key_released(&self, ponko::input::Key) -> bool
-pub fn ponko::prelude::Ctx::load_sound(&mut self, &str) -> ponko::audio::Sound
-pub fn ponko::prelude::Ctx::load_texture(&mut self, &str) -> ponko::texture::Texture
-pub fn ponko::prelude::Ctx::mouse_pos(&self) -> glam::f32::vec2::Vec2
 pub fn ponko::prelude::Ctx::mouse_world(&self) -> glam::f32::vec2::Vec2
-pub fn ponko::prelude::Ctx::play_sound(&mut self, ponko::audio::Sound) -> ponko::audio::Playing
 pub fn ponko::prelude::Ctx::quit(&mut self)
 pub fn ponko::prelude::Ctx::quit_requested(&self) -> bool
 pub fn ponko::prelude::Ctx::random(&self) -> ponko::random::Random
@@ -7746,7 +7734,6 @@ pub fn ponko::texture::DrawParams::with_pivot(self, glam::f32::vec2::Vec2) -> Se
 pub fn ponko::texture::DrawParams::with_region(self, ponko::camera::Rect) -> Self
 pub fn ponko::texture::DrawParams::with_rotation(self, f32) -> Self
 pub fn ponko::texture::DrawParams::with_scale(self, glam::f32::vec2::Vec2) -> Self
-pub fn ponko::texture::DrawParams::with_screen(self, bool) -> Self
 pub fn ponko::texture::DrawParams::with_space(self, ponko::prelude::DrawSpace) -> Self
 pub fn ponko::texture::DrawParams::with_z(self, f32) -> Self
 impl core::clone::Clone for ponko::texture::DrawParams
@@ -8204,7 +8191,6 @@ pub fn ponko::prelude::Ui::parent(&self, ponko::prelude::UiId) -> core::option::
 pub fn ponko::prelude::Ui::pop_screen(&mut self) -> core::option::Option<ponko::prelude::UiId>
 pub fn ponko::prelude::Ui::push_modal(&mut self, ponko::prelude::UiId)
 pub fn ponko::prelude::Ui::push_modeless(&mut self, ponko::prelude::UiId)
-pub fn ponko::prelude::Ui::push_screen(&mut self, ponko::prelude::UiId, bool)
 pub fn ponko::prelude::Ui::push_screen_with_mode(&mut self, ponko::prelude::UiId, ponko::ui::ScreenMode)
 pub fn ponko::prelude::Ui::rect(&self, ponko::prelude::UiId) -> core::option::Option<ponko::camera::Rect>
 pub fn ponko::prelude::Ui::remove(&mut self, ponko::prelude::UiId)
@@ -8361,7 +8347,6 @@ pub fn ponko::prelude::UiLayout::anchored(f32, f32, f32, f32) -> Self
 pub fn ponko::prelude::UiLayout::auto() -> Self
 pub fn ponko::prelude::UiLayout::centered(f32, f32) -> Self
 pub fn ponko::prelude::UiLayout::column(f32) -> Self
-pub fn ponko::prelude::UiLayout::custom(taffy::style::Style) -> Self
 pub fn ponko::prelude::UiLayout::fill() -> Self
 pub fn ponko::prelude::UiLayout::fixed(f32, f32) -> Self
 pub fn ponko::prelude::UiLayout::gap(self, f32) -> Self
@@ -8371,14 +8356,11 @@ pub fn ponko::prelude::UiLayout::height(self, f32) -> Self
 pub fn ponko::prelude::UiLayout::height_fraction(self, f32) -> Self
 pub fn ponko::prelude::UiLayout::hidden(self) -> Self
 pub fn ponko::prelude::UiLayout::horizontal(self) -> Self
-pub fn ponko::prelude::UiLayout::into_style(self) -> taffy::style::Style
 pub fn ponko::prelude::UiLayout::into_unstable_style(self) -> taffy::style::Style
 pub fn ponko::prelude::UiLayout::is_hidden(&self) -> bool
 pub fn ponko::prelude::UiLayout::left(self, f32) -> Self
 pub fn ponko::prelude::UiLayout::padding(self, f32) -> Self
 pub fn ponko::prelude::UiLayout::row(f32) -> Self
-pub fn ponko::prelude::UiLayout::style(&self) -> &taffy::style::Style
-pub fn ponko::prelude::UiLayout::style_mut(&mut self) -> &mut taffy::style::Style
 pub fn ponko::prelude::UiLayout::top(self, f32) -> Self
 pub fn ponko::prelude::UiLayout::unstable_custom(taffy::style::Style) -> Self
 pub fn ponko::prelude::UiLayout::unstable_style(&self) -> &taffy::style::Style
@@ -8502,8 +8484,6 @@ pub fn ponko_ecs::world::World::set_resource_json(&mut self, &str, ponko::reflec
 pub fn ponko_ecs::world::World::spawn_json(&mut self, ponko::reflect::JsonValue) -> core::result::Result<ponko_ecs::entity::Entity, ponko::reflect::ReflectError>
 pub fn ponko::prelude::in_stack<S: ponko::state::States>(S) -> ponko::state::Condition
 pub fn ponko::prelude::in_state<S: ponko::state::States>(S) -> ponko::state::Condition
-pub type ponko::prelude::Camera2D = ponko::d2::Camera
-pub type ponko::prelude::Transform2D = ponko::d2::Transform
 pub mod ponko::random
 pub struct ponko::random::Random
 impl ponko::random::Random
@@ -10524,8 +10504,6 @@ impl core::fmt::Debug for ponko::storage::Storage
 pub fn ponko::storage::Storage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub const ponko::storage::ENV_DATA_DIR: &str
 pub fn ponko::storage::is_app_id(&str) -> bool
-pub mod ponko::stream
-pub type ponko::stream::Job<T> = ponko::streaming::Job<T>
 pub mod ponko::streaming
 #[non_exhaustive] pub enum ponko::streaming::AssetState
 pub ponko::streaming::AssetState::Evicted
@@ -10802,7 +10780,6 @@ pub fn ponko::texture::DrawParams::with_pivot(self, glam::f32::vec2::Vec2) -> Se
 pub fn ponko::texture::DrawParams::with_region(self, ponko::camera::Rect) -> Self
 pub fn ponko::texture::DrawParams::with_rotation(self, f32) -> Self
 pub fn ponko::texture::DrawParams::with_scale(self, glam::f32::vec2::Vec2) -> Self
-pub fn ponko::texture::DrawParams::with_screen(self, bool) -> Self
 pub fn ponko::texture::DrawParams::with_space(self, ponko::prelude::DrawSpace) -> Self
 pub fn ponko::texture::DrawParams::with_z(self, f32) -> Self
 impl core::clone::Clone for ponko::texture::DrawParams
@@ -11586,7 +11563,6 @@ pub fn ponko::prelude::Ui::parent(&self, ponko::prelude::UiId) -> core::option::
 pub fn ponko::prelude::Ui::pop_screen(&mut self) -> core::option::Option<ponko::prelude::UiId>
 pub fn ponko::prelude::Ui::push_modal(&mut self, ponko::prelude::UiId)
 pub fn ponko::prelude::Ui::push_modeless(&mut self, ponko::prelude::UiId)
-pub fn ponko::prelude::Ui::push_screen(&mut self, ponko::prelude::UiId, bool)
 pub fn ponko::prelude::Ui::push_screen_with_mode(&mut self, ponko::prelude::UiId, ponko::ui::ScreenMode)
 pub fn ponko::prelude::Ui::rect(&self, ponko::prelude::UiId) -> core::option::Option<ponko::camera::Rect>
 pub fn ponko::prelude::Ui::remove(&mut self, ponko::prelude::UiId)
@@ -11866,10 +11842,7 @@ pub ponko::ui::UiImmediate::border_width: f32
 pub ponko::ui::UiImmediate::font: ponko::text::Font
 pub ponko::ui::UiImmediate::style: ponko::ui::UiStyle
 impl ponko::ui::UiImmediate
-pub fn ponko::ui::UiImmediate::button(&mut self, &mut ponko::gfx::Graphics, &ponko::input::Input, ponko::camera::Rect, &str) -> bool
 pub fn ponko::ui::UiImmediate::covers(&self, glam::f32::vec2::Vec2) -> bool
-pub fn ponko::ui::UiImmediate::label(&self, &mut ponko::gfx::Graphics, glam::f32::vec2::Vec2, &str) -> glam::f32::vec2::Vec2
-pub fn ponko::ui::UiImmediate::panel(&mut self, &mut ponko::gfx::Graphics, ponko::camera::Rect)
 pub fn ponko::ui::UiImmediate::scale(&self) -> f32
 impl core::clone::Clone for ponko::ui::UiImmediate
 pub fn ponko::ui::UiImmediate::clone(&self) -> Self
@@ -11925,7 +11898,6 @@ pub fn ponko::prelude::UiLayout::anchored(f32, f32, f32, f32) -> Self
 pub fn ponko::prelude::UiLayout::auto() -> Self
 pub fn ponko::prelude::UiLayout::centered(f32, f32) -> Self
 pub fn ponko::prelude::UiLayout::column(f32) -> Self
-pub fn ponko::prelude::UiLayout::custom(taffy::style::Style) -> Self
 pub fn ponko::prelude::UiLayout::fill() -> Self
 pub fn ponko::prelude::UiLayout::fixed(f32, f32) -> Self
 pub fn ponko::prelude::UiLayout::gap(self, f32) -> Self
@@ -11935,14 +11907,11 @@ pub fn ponko::prelude::UiLayout::height(self, f32) -> Self
 pub fn ponko::prelude::UiLayout::height_fraction(self, f32) -> Self
 pub fn ponko::prelude::UiLayout::hidden(self) -> Self
 pub fn ponko::prelude::UiLayout::horizontal(self) -> Self
-pub fn ponko::prelude::UiLayout::into_style(self) -> taffy::style::Style
 pub fn ponko::prelude::UiLayout::into_unstable_style(self) -> taffy::style::Style
 pub fn ponko::prelude::UiLayout::is_hidden(&self) -> bool
 pub fn ponko::prelude::UiLayout::left(self, f32) -> Self
 pub fn ponko::prelude::UiLayout::padding(self, f32) -> Self
 pub fn ponko::prelude::UiLayout::row(f32) -> Self
-pub fn ponko::prelude::UiLayout::style(&self) -> &taffy::style::Style
-pub fn ponko::prelude::UiLayout::style_mut(&mut self) -> &mut taffy::style::Style
 pub fn ponko::prelude::UiLayout::top(self, f32) -> Self
 pub fn ponko::prelude::UiLayout::unstable_custom(taffy::style::Style) -> Self
 pub fn ponko::prelude::UiLayout::unstable_style(&self) -> &taffy::style::Style
