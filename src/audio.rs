@@ -1270,7 +1270,6 @@ pub(crate) use backend::Audio as Backend;
 ///
 /// Every call is spelled here: [`load`](Self::load) and
 /// [`play`](Self::play) as `ctx.audio.load(..)` and `ctx.audio.play(..)`.
-/// `Ctx::load_sound` and `Ctx::play_sound` are deprecated forwarders.
 ///
 /// - **What lives here:** loading and creating sounds, playing them (also
 ///   at a point in the 3D world), the handles of what is playing, mixer

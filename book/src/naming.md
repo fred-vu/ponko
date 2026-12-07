@@ -129,8 +129,8 @@ keeps the dimensions apart, `camera` and `scene3d.camera`, `physics` and
 `physics3d`, so both can coexist. Saved and reflected component names
 (`"Transform2D"`, `"RigidBody3D"`, ...) don't change.
 
-The prelude's `Transform2D`, `Camera2D`, `Transform3D` and `Camera3D` are
-deprecated in 0.2.0 and go in 0.3.0: write `d2::Transform`, `d2::Camera`,
+The prelude's `Transform2D`, `Camera2D`, `Transform3D` and `Camera3D` were
+deprecated in 0.2.0 and removed in 0.3.0: write `d2::Transform`, `d2::Camera`,
 `d3::Transform` and `d3::Camera`. The other old root spellings were removed in
 0.1.0 (see [below](#the-root-glob)):
 

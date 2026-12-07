@@ -487,8 +487,7 @@ impl<const N: usize> ButtonStates<N> {
 /// Keyboard, mouse, gamepads and named actions this frame: `ctx.input`.
 ///
 /// Every read is spelled here: `ctx.input.key_down(..)`, `key_pressed`,
-/// `key_released`, `mouse_pos()`. The same-named methods on
-/// [`Ctx`](crate::ctx::Ctx) are deprecated forwarders.
+/// `key_released`, `mouse_pos()`.
 ///
 /// - **What lives here:** what is held (`key_down`, `mouse_down`,
 ///   `gamepad_down`), what changed this frame (`*_pressed`, `*_released`),

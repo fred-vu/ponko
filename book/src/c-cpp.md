@@ -496,7 +496,7 @@ where C++ does the same thing another way:
 
 | C function | In C++ |
 |---|---|
-| `ponko_ctx_ui_push_screen` | `ui::push_screen`, including its deprecated bool overload, uses `ponko_ctx_ui_push_screen_with_mode` |
+| `ponko_ctx_ui_push_screen` | `ui::push_screen` uses `ponko_ctx_ui_push_screen_with_mode`; the `bool` form stays in ABI 2, deprecated, and goes in ABI 3 |
 | `ponko_ctx_load_texture`, `ponko_ctx_load_mesh`, `ponko_ctx_load_sound`, `ponko_ctx_load_stream`, `ponko_ctx_load_font` | `ctx::load_*` call the `ponko_ctx_try_load_*` functions, so the `ponko::error` they throw has the kind and path |
 | `ponko_query`, `ponko_query_par` | `world_view::each` and `query` (and the `_par` versions) call `ponko_query_with`, `ponko_query_filtered` or `ponko_query_cached`, which also take change filters |
 | `ponko_filter_check` | `with`, `without`, `or_` and `all_of` are C++ types; the query checks them when it runs |

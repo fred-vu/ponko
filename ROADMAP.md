@@ -129,7 +129,8 @@ with the reason.
 
 ### 0.3.0
 
-Removing what 0.2.0 deprecated (#485; 140 items are marked `since = "0.2.0"`).
+Removing what 0.2.0 deprecated (#485: the items marked `since = "0.2.0"`,
+listed in the release's breaking changes).
 Nothing else is planned for 0.3.0 until 0.2.0 is out, so what a real game
 finds goes into its plan then.
 
