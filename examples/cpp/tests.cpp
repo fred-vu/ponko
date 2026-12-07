@@ -3176,25 +3176,6 @@ static void retained_ui() {
         ui.push_screen(dialog, u::screen_mode::modal);  // the mode as a value
         CHECK(ui.top_screen() == dialog && ui.wants_pointer());
         CHECK(ui.pop_screen() == dialog);
-        // The deprecated bool form still reaches ponko_ctx_ui_push_screen: `true` is modal.
-#if defined(_MSC_VER)
-#pragma warning(push)
-#pragma warning(disable : 4996)
-#else
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#endif
-        ui.push_screen(dialog, true);
-        CHECK(ui.top_screen() == dialog && ui.wants_pointer());
-        CHECK(ui.pop_screen() == dialog);
-        ui.push_screen(dialog, false);
-        CHECK(ui.top_screen() == dialog);
-        CHECK(ui.pop_screen() == dialog);
-#if defined(_MSC_VER)
-#pragma warning(pop)
-#else
-#pragma GCC diagnostic pop
-#endif
         throws([&] { ui.push_screen(go); });    // it has a parent
         throws([&] { ui.push_screen(root); });  // already a screen
 

@@ -5264,10 +5264,6 @@ public:
     void push_modal(id root) { push_screen(root, screen_mode::modal); }
     /// Shows the tree under `root` as a modeless top screen: a menu or page.
     void push_modeless(id root) { push_screen(root, screen_mode::modeless); }
-    /// The old form: `true` is `screen_mode::modal`.
-    [[deprecated("use push_modal(root), push_modeless(root) or push_screen(root, ponko::ui::screen_mode)")]]
-    /// Compatibility overload: true requests a modal screen.
-    void push_screen(id root, bool modal) { push_screen(root, modal ? screen_mode::modal : screen_mode::modeless); }
     /// Pops the top screen; the nodes stay and can be pushed again.
     std::optional<id> pop_screen() { id n = none; detail::check(ponko_ctx_ui_pop_screen(raw_, target_, &n)); return maybe(n); }
     /// The top screen's root, if a screen is open.

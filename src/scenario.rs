@@ -990,10 +990,9 @@ pub(crate) struct Scenarios {
 }
 
 impl crate::input::Input {
-    /// Deprecated: use [`Ctx::start_scenario`](crate::ctx::Ctx::start_scenario),
-    /// which takes the world and the clock itself.
-    #[deprecated(since = "0.2.0", note = "use `ctx.start_scenario(scenario)`")]
-    pub fn start_scenario(&mut self, world: &mut World, time: &mut Time, scenario: InputScenario) {
+    /// Starts `scenario` from inside or outside a tick: the engine side of
+    /// [`Ctx::start_scenario`](crate::ctx::Ctx::start_scenario).
+    pub(crate) fn start_scenario(&mut self, world: &mut World, time: &mut Time, scenario: InputScenario) {
         // A system runs inside a tick, so its scenario's tick 0 is the next one.
         let start = if time.in_sim() {
             time.sim_tick() + 1
@@ -1003,9 +1002,8 @@ impl crate::input::Input {
         self.install_scenario(world, time, scenario, start, RunOrigin::default());
     }
 
-    /// Deprecated: use [`Ctx::cancel_scenario`](crate::ctx::Ctx::cancel_scenario).
-    #[deprecated(since = "0.2.0", note = "use `ctx.cancel_scenario()`")]
-    pub fn cancel_scenario(&mut self, world: &mut World, time: &mut Time) -> bool {
+    /// The engine side of [`Ctx::cancel_scenario`](crate::ctx::Ctx::cancel_scenario).
+    pub(crate) fn cancel_scenario(&mut self, world: &mut World, time: &mut Time) -> bool {
         self.cancel_scenario_for(world, time, "cancelled", None)
     }
 
@@ -1139,7 +1137,6 @@ impl Ctx {
     /// assert_eq!(world.resource::<ponko::scenario::ScenarioReport>().start_tick, 4);
     /// assert_eq!(world.resource::<PressedOn>().0, Some(4), "fed before tick 4's systems");
     /// ```
-    #[allow(deprecated)] // the one implementation, until the old call goes
     pub fn start_scenario(&mut self, scenario: InputScenario) {
         self.input.start_scenario(&mut self.world, &mut self.time, scenario);
     }
@@ -1164,7 +1161,6 @@ impl Ctx {
     /// let (world, report) = game.run_headless_scenario(scenario, |_| {});
     /// assert_eq!(report.status, ponko::scenario::ScenarioStatus::Cancelled);
     /// ```
-    #[allow(deprecated)] // the one implementation, until the old call goes
     pub fn cancel_scenario(&mut self) -> bool {
         self.input.cancel_scenario(&mut self.world, &mut self.time)
     }

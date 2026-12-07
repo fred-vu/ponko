@@ -308,11 +308,7 @@ pub mod perf;
 mod perf_report;
 #[cfg(feature = "physics")]
 mod physics;
-#[cfg(feature = "physics3d")]
-#[path = "physics3d_moved.rs"]
-pub mod physics3d;
-// The 3D physics itself; its public names are in `d3` (`physics3d` keeps
-// 0.1's names as deprecated aliases until 0.3.0).
+// The 3D physics itself; its public names are in `d3`.
 #[cfg(feature = "physics3d")]
 #[path = "physics3d/mod.rs"]
 mod physics3d_impl;
@@ -341,17 +337,6 @@ pub mod state;
 pub mod steam;
 pub mod storage;
 mod suggest;
-/// Deprecated: [`Job`](crate::streaming::Job) and `CellStreamer` moved to
-/// [`streaming`], next to the asset streaming they work with.
-pub mod stream {
-    /// Moved: [`ponko::streaming::Job`](crate::streaming::Job).
-    #[deprecated(since = "0.2.0", note = "use `ponko::streaming::Job`")]
-    pub type Job<T> = crate::streaming::Job<T>;
-    /// Moved: `ponko::streaming::CellStreamer`.
-    #[cfg(feature = "3d")]
-    #[deprecated(since = "0.2.0", note = "use `ponko::streaming::CellStreamer`")]
-    pub type CellStreamer = crate::streaming::CellStreamer;
-}
 pub mod streaming;
 pub mod system_view;
 pub mod systems;

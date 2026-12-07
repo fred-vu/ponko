@@ -14,7 +14,7 @@
 Build a tree once in `ctx.ui`, then update its text, values and styles.
 The engine handles layout/input before frame systems and draws the tree above
 scene sprites. The retained tree is the game's UI: menus, HUDs, shops, dialogs.
-The immediate widgets, `ctx.ui.immediate.panel`, `label` and `button`
+The immediate widgets, `ctx.immediate_ui().panel`, `label` and `button`
 ([Camera and UI](camera-ui.md#ui)), are for debug overlays and quick prototypes.
 A node can hold a string table key instead of text and follow the game's
 language ([Localization](localization.md)).

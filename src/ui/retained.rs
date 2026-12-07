@@ -1300,15 +1300,6 @@ impl Ui {
     pub fn push_modeless(&mut self, root: UiId) {
         self.push_screen_with_mode(root, ScreenMode::Modeless);
     }
-    /// The old form of [`push_screen_with_mode`](Self::push_screen_with_mode):
-    /// `true` is [`ScreenMode::Modal`], `false` [`ScreenMode::Modeless`].
-    #[deprecated(
-        since = "0.2.0",
-        note = "use `push_modeless(root)`, `push_modal(root)` or `push_screen_with_mode(root, mode)`"
-    )]
-    pub fn push_screen(&mut self, root: UiId, modal: bool) {
-        self.push_screen_with_mode(root, if modal { ScreenMode::Modal } else { ScreenMode::Modeless });
-    }
     /// The mode `root` was pushed with, or `None` when it is not on the
     /// screen stack.
     /// ```

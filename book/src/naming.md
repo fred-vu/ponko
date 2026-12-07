@@ -86,8 +86,8 @@ versions already used neutral or Ponko names and are unchanged.
   `Ctx` keeps a short, deliberate list of shortcuts: `dt`, `key_down`,
   `key_pressed`, `key_released`, `mouse_pos`, `mouse_world`, `window_size`,
   `quit`, `draw`, `draw_text`, `load_texture`, `load_sound`, `play_sound` and
-  `random`. (0.2.0 deprecates the shortcuts among them that only forward to one
-  service, see [Services](services.md).) Methods that need several services at
+  `random`. (0.2.0 deprecated the shortcuts among them that only forward to one
+  service, and 0.3.0 removed them, see [Services](services.md).) Methods that need several services at
   once also stay on it: handles
   (`free`, `is_live`), scenes and prefabs, streaming and residency, ragdolls, skeleton drawing and
   the reports across services (`live_counts`, `asset_inventory`, ...).
